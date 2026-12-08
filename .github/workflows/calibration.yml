@@ -13,10 +13,13 @@ jobs:
       uses: actions/checkout@v4
 
     - name: Build Lambda Docker Image
+      env:
+        HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+        HEAD_REF: ${{ github.event.pull_request.head.ref }}
       run: |
         # Define the repository and branch dynamically
-        REPO_URL="https://github.com/${{ github.event.pull_request.head.repo.full_name }}.git"
-        BRANCH_REF="${{ github.event.pull_request.head.ref }}"
+        REPO_URL="https://github.com/$HEAD_REPO.git"
+        BRANCH_REF="$HEAD_REF"
         BRANCH_URL="git+$REPO_URL@$BRANCH_REF"
     
         echo "Branch URL: $BRANCH_URL"
