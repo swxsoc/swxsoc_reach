@@ -64,6 +64,12 @@ Data
 ----
 REACH data is made available on NASA SPDF at https://spdf.gsfc.nasa.gov/pub/data/reach/dosimeter/l1c/all_satellites/prelim/. New data is made available every day with a data latency of ~2 days.
 
+Science Publications
+--------------------
+A list of publications that make use of this data set.
+
+* Fall AGU 2026 `Hogan et al. SM23D-3311 ARMAS and REACH: conjunction measurements and analysis <https://studio.m-anage.com/agu/agu26/meetingapp.cgi/Paper/2095215>`_
+
 Acknowledgements
 ----------------
 We would like to thank the `Aerospace Corporation <https://aerospace.org/>`_ for making these data available and for their support.
