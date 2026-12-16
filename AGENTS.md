@@ -53,7 +53,7 @@ cd docs && make html                    # Sphinx build (sphinx-automodapi, pydat
 - **Python floor is 3.11** (`requires-python = ">=3.11"`, ruff `target-version = "py311"`).
   CI ([.github/workflows/testing.yml](.github/workflows/testing.yml)) runs the matrix on
   3.11–3.14 across Linux/macOS/Windows, so don't use syntax that breaks 3.11 or is
-  OS-specific. (The `classifiers` list under-advertises this; trust `requires-python`.)
+  OS-specific.
 - **`ruff` is the source of truth** for style — enforced by
   [.pre-commit-config.yaml](.pre-commit-config.yaml) and
   [.github/workflows/codestyle.yml](.github/workflows/codestyle.yml). The legacy

@@ -73,8 +73,6 @@ other = ['pre-commit']
 [tool.setuptools.package-data]
 "swxsoc_reach.data" = ["**"]
 
-[tool.setuptools]
-
 [tool.setuptools.packages.find]
 include = ["swxsoc_reach*"]
 
