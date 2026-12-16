@@ -74,7 +74,7 @@ backbone of the science pipeline:
 - **`REACHTrack`** ([swxsoc_reach/track/trackbase.py](swxsoc_reach/track/trackbase.py)) —
   in-memory wrapper over an L1C CDF; per-sensor geolocation + dose-rate time series.
 - **`GenericGeoMap`** ([swxsoc_reach/geomap/geomapbase.py](swxsoc_reach/geomap/geomapbase.py)) —
-  gridded (lon × lat × flavor) dose-rate map with per-statistic slices; the L2 product.
+  gridded (lon × lat × flavor) dose-rate map with per-statistic slices; the L1G product.
 
 ### Data pipeline (three phases)
 
@@ -92,23 +92,23 @@ SWXData.save()  ──►  L1C CDF          (calibration/calibration.process_fil
 REACHTrack.load(L1C).to_geomap()   (scipy.stats.binned_statistic_2d per flavor,
         │                            7 statistics: sum/mean/median/count/min/max/std)
         ▼
-GenericGeoMap.save()  ──►  L2 gridded CDF  +  per-flavor PNG (visualization/viz.plot_geomap)
+GenericGeoMap.save()  ──►  L1G gridded CDF  +  per-flavor PNG (visualization/viz.plot_geomap)
 ```
 
 `calibration.process_file()` is the single entry point used by both the historical CLI and
 the SWxSOC Lambda processor: given a UDL file it produces an L1C CDF; given an L1C CDF it
-produces the L2 geomap CDF + PNGs.
+produces the L1G geomap CDF + PNGs.
 
 ### Subpackage map
 
 | Subpackage | Responsibility | Key symbols |
 |---|---|---|
-| [calibration/](swxsoc_reach/calibration/) | UDL→`SWXData`→CDF transform; L1C→L2 geomap+PNG | `process_file()`, `build_swxdata()`, `deduplicate_records()` |
+| [calibration/](swxsoc_reach/calibration/) | UDL→`SWXData`→CDF transform; L1C→L1G geomap+PNG | `process_file()`, `build_swxdata()`, `deduplicate_records()` |
 | [io/](swxsoc_reach/io/) | File dispatch (UDL JSON/CSV/CDF) → DataFrame/`SWXData`; housekeeping DB stub | `read_file()`, `read_udl_json()`, `read_udl_csv()`, `record_housekeeping()` |
 | [net/](swxsoc_reach/net/) | UDL HTTP query, auth, AIMD rate limiting; Fido client | `download_UDL_reach_window()`, `resolve_udl_auth()`, `AdaptiveRateController`, `REACHClient` |
 | [historical/](swxsoc_reach/historical/) | Multi-day orchestration, telemetry, S3 upload | `run_download()`, `run_process()`, `HistoricalTelemetry`, `upload_cdf_to_s3()` |
 | [track/](swxsoc_reach/track/) | L1C CDF wrapper; per-sensor extraction, geomapping | `REACHTrack.load()/.get_track()/.to_geomap()/.truncate()/.plot()/.plotgeo()` |
-| [geomap/](swxsoc_reach/geomap/) | L2 gridded map storage + plotting | `GenericGeoMap.load()/.map_data()/.lon_lat_grid()/.plot()` |
+| [geomap/](swxsoc_reach/geomap/) | L1G gridded map storage + plotting | `GenericGeoMap.load()/.map_data()/.lon_lat_grid()/.plot()` |
 | [visualization/](swxsoc_reach/visualization/) | Cartopy region maps, geomaps, dose plots | `plot_geomap()`, `plot_regions()`, `plot_region_contours()` |
 | [util/](swxsoc_reach/util/) | Enums, CDF schema, geometry, filename helpers | `Region`, `Flavor`, `SensorId`, `REACHDataSchema`, `create_reach_filename()` |
 | [data/](swxsoc_reach/data/) | Mission config, CDF attr schemas (YAML), region contours (NPZ) | `reach_id_dosimeter_relationship.json`, `region_contour_paths.npz` |
