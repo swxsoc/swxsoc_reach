@@ -45,14 +45,14 @@ Run everything from this package root (`/swxsoc_reach/`), inside a dedicated env
 pip install -e ".[dev]"                 # docs + test + style + net + pre-commit extras
 pytest                                  # testpaths = swxsoc_reach/tests + docs/ (doctests + RST)
 pytest swxsoc_reach/tests/test_udl.py   # run one module
-ruff check --fix && ruff format         # authoritative lint/format (line-length 88, py310)
+ruff check --fix && ruff format         # authoritative lint/format (line-length 88, py311)
 pre-commit run --all-files              # ruff + hygiene hooks
 cd docs && make html                    # Sphinx build (sphinx-automodapi, pydata theme)
 ```
 
-- **Python floor is 3.10** (`requires-python = ">=3.10"`, ruff `target-version = "py310"`).
+- **Python floor is 3.11** (`requires-python = ">=3.11"`, ruff `target-version = "py311"`).
   CI ([.github/workflows/testing.yml](.github/workflows/testing.yml)) runs the matrix on
-  3.10–3.13 across Linux/macOS/Windows, so don't use syntax that breaks 3.10 or is
+  3.11–3.14 across Linux/macOS/Windows, so don't use syntax that breaks 3.11 or is
   OS-specific. (The `classifiers` list under-advertises this; trust `requires-python`.)
 - **`ruff` is the source of truth** for style — enforced by
   [.pre-commit-config.yaml](.pre-commit-config.yaml) and
