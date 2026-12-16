@@ -15,7 +15,7 @@ The recommended way to set up a local development environment is with `conda <ht
 
 Create and activate a dedicated environment::
 
-    $ conda create -n reach python=3.10
+    $ conda create -n reach python=3.12
     $ conda activate reach
 
 Install the package with all development dependencies::
