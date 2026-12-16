@@ -82,19 +82,19 @@ def test_process_file_target(tmpdir, monkeypatch):
     target_cdf = pycdf.CDF(str(target_l1c_file_path))
     assert result_cdf.keys() == target_cdf.keys(), "CDF variable keys should match"
 
-    # Process again to level 2 and compare with target level 2 file
-    level_2_files = calib.process_file(files[0])
-    assert len(level_2_files) > 0, "Should produce at least one level 2 file"
+    # Process again to level 1G and compare with target level 1G file
+    level_1g_files = calib.process_file(files[0])
+    assert len(level_1g_files) > 0, "Should produce at least one level 1G file"
 
     # Make sure the filename is correctly parsed and the output filename is correct
-    parsed_result = parse_science_filename(level_2_files[0])
+    parsed_result = parse_science_filename(level_1g_files[0])
     assert parsed_result["instrument"] == "reach"
-    assert parsed_result["level"] == "l2"
+    assert parsed_result["level"] == "l1g"
     assert parsed_result["mode"] == "all"
     assert parsed_result["version"] == "1.0.0"
 
-    # Make sure the level 2 CDF can be loaded by a GenericGeoMap object
-    geomap = GenericGeoMap.load(level_2_files[0])
+    # Make sure the level 1G CDF can be loaded by a GenericGeoMap object
+    geomap = GenericGeoMap.load(level_1g_files[0])
     assert isinstance(geomap, GenericGeoMap)
     assert list(geomap.flavor_names) == ["U", "V", "W", "X", "Y", "Z"]
     assert geomap["median_map"].data.shape[0] == 1
@@ -112,7 +112,7 @@ def test_process_file_cdf_creates_geomaps(tmpdir, monkeypatch):
     # Set up the temporary directory as the current working directory
     monkeypatch.chdir(tmpdir)
 
-    # First, process the L1C CDF file to create a L2 CDF File with geomaps
+    # First, process the L1C CDF file to create a L1G CDF File with geomaps
     output_files = calib.process_file(target_l1c_file_path)
 
     # Number of Output Files should be
@@ -130,12 +130,12 @@ def test_process_file_cdf_creates_geomaps(tmpdir, monkeypatch):
         f
         for f in output_files
         if isinstance(f, (str, Path))
-        and "l2" in str(f).lower()
+        and "l1g" in str(f).lower()
         and str(f).endswith(".cdf")
     ]
 
     assert len(geomap_cdfs) == 1, (
-        "Should create exactly one geomap CDF for the level 2 product"
+        "Should create exactly one geomap CDF for the level 1G product"
     )
 
     geomap = GenericGeoMap.load(geomap_cdfs[0])
@@ -154,7 +154,7 @@ def test_process_file_cdf_creates_geomaps(tmpdir, monkeypatch):
     ]
 
     assert len(geomap_pngs) == 42, (
-        "Should create 42 geomap PNGs (6 flavors x 7 statistics) for the level 2 product"
+        "Should create 42 geomap PNGs (6 flavors x 7 statistics) for the level 1G product"
     )
 
     # Verify geomap CDFs exist and have content
@@ -168,9 +168,9 @@ def test_process_file_cdf_creates_geomaps(tmpdir, monkeypatch):
             f"Geomap CDF should have content: {geomap_cdf}"
         )
 
-        # Verify it contains "l2" in filename (level 2 product)
-        assert "l2" in cdf_path_obj.name.lower(), (
-            f"Geomap CDF should have l2 in filename: {cdf_path_obj.name}"
+        # Verify it contains "l1g" in filename (level 1G product)
+        assert "l1g" in cdf_path_obj.name.lower(), (
+            f"Geomap CDF should have l1g in filename: {cdf_path_obj.name}"
         )
 
     num_statistics = len(valid_statistics)
