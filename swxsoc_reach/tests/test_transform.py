@@ -1,3 +1,4 @@
+import numpy as np
 import pandas as pd
 import pytest
 
@@ -59,8 +60,20 @@ def test_build_swxdata_sets_udl_source_from_descriptor():
 
     reach_data = transform.build_swxdata(data, version="1.2.3")
 
-    assert reach_data.meta["UDL_Source"] == "QUICKLOOK"
+    assert reach_data.meta["Source_pipeline"] == "UDL_QUICKLOOK"
     assert reach_data.meta["Data_version"] == "1.2.3"
+
+
+def test_replace_fill_values_with_nan_converts_udl_fillval():
+    data = _make_input_dataframe(["QUICKLOOK"])
+    data.loc[0, "obValue"] = -1e31
+    data.loc[0, "lat"] = -1e31
+
+    result = transform.replace_fill_values_with_nan(data)
+
+    assert np.isnan(result.loc[0, "obValue"])
+    assert np.isnan(result.loc[0, "lat"])
+    assert result.loc[0, "lon"] == 20.0
 
 
 def test_build_swxdata_raises_without_descriptor_column():
@@ -80,8 +93,8 @@ def test_build_swxdata_raises_with_multiple_descriptors():
 @pytest.mark.parametrize(
     "input_filename,expected_source",
     [
-        ("REACH-ALL_20250901T000000_20250902T000000.csv", "PROVISIONAL"),
-        ("REACH-ALL_20251205T060517_20251205T060517.csv", "QUICKLOOK"),
+        ("REACH-ALL_20250901T000000_20250902T000000.csv", "UDL_PROVISIONAL"),
+        ("REACH-ALL_20251205T060517_20251205T060517.csv", "UDL_QUICKLOOK"),
     ],
 )
 def test_build_swxdata_sets_udl_source_from_csv_fixture(
@@ -91,7 +104,7 @@ def test_build_swxdata_sets_udl_source_from_csv_fixture(
 
     reach_data = transform.build_swxdata(data)
 
-    assert reach_data.meta["UDL_Source"] == expected_source
+    assert reach_data.meta["Source_pipeline"] == expected_source
 
 
 def _make_sparse_sensor_day(sensor_rows: list[dict[str, str | float]]) -> pd.DataFrame:
