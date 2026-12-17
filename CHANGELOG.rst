@@ -15,6 +15,10 @@ Unreleased
 * Replaced the ``UDL_Source`` global attribute with ``Source_pipeline`` (``UDL_PROVISIONAL``, ``UDL_QUICKLOOK``, or ``LEGACY_PIPELINE``) and added a ``Parents`` global attribute listing the source file names.
 * Updated the UDL-to-CDF transform: delivered FILLVAL entries are converted to NaN before building arrays, ``sensor_ids``/``dosimeter_flavor_ids`` are stored as ``uint8``, ``obQuality`` is stored as masked ``int8`` with flag descriptions, ``dose_rate`` units are corrected to rad/s with valid ranges and log scaling, and ``lat``/``lon``/``alt`` are described as geodetic with valid ranges. ``create_sensor_array`` and ``create_observation_array`` accept a column name and dtype, and a ``masked_int8_ndata`` helper was added.
 * Added Legacy test fixtures (CSV plus L1/L2 CDFs) and tests for the Legacy pipeline, regenerated the UDL L1C test CDF, and added tests that check the committed test CDFs agree with processing their source CSVs (global attributes, variables, types, shapes, and variable attributes).
+* Changed the L2 geomap product to L1G: ``REACHTrack.to_geomap`` now sets ``Data_level`` to ``l1g``, and ``process_file`` output filenames and tests use ``l1g``.
+* Expanded ``create_reach_filename`` tests to cover mode and descriptor combinations, including the ``prelim`` and ``5s`` descriptors for L1, L1G, L1R, L2, L2G, and L2R.
+* Raised the minimum supported Python version to 3.11, dropped 3.10, and added Python 3.14 to the CI matrix and package classifiers.
+* Fixed setuptools build warnings by using an SPDX license string, pointing ``license-files`` at ``LICENSE.md``, and switching to package discovery.
 * Added ``REACHTrack`` addition for combining compatible tracks, including support and spectra data concatenation, duplicate-entry removal with logging, regression tests, and user-guide documentation.
 * Added :class:`~swxsoc_reach.track.trackbase.REACHTrack`, a container for L1C dosimeter track data.
 * Added :class:`~swxsoc_reach.geomap.geomapbase.GenericGeoMap`, a SunPy-like gridded geospatial map container with per-statistic/per-flavor data access.
