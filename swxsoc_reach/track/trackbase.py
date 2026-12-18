@@ -41,6 +41,14 @@ warnings.filterwarnings(
 )
 
 
+class REACHRegionTS(SWXData):
+    """
+    Time series of one region index values.
+    """
+
+    # TODO: implement
+
+
 class REACHTrack(SWXData):
     """
     This is a container for REACH track data, which consists of time series of observations from multiple sensors as a function of time, longitude, and latitude.
@@ -222,12 +230,12 @@ class REACHTrack(SWXData):
 
         return ts
 
-    def to_region_indices(
+    def to_region_ts(
         self,
         flavor: Flavor,
         integration_time: u.Quantity,
         statistic: str = "median",
-    ) -> TimeSeries:
+    ) -> REACHRegionTS:  # we want output to be new class SWXData
         """Aggregate region-indexed measurements into fixed time windows.
 
         Parameters
@@ -244,8 +252,8 @@ class REACHTrack(SWXData):
 
         Returns
         -------
-        `~astropy.timeseries.TimeSeries`
-            A time series with one column named ``region_code_<code>`` for
+        `REACHRegionTS`
+            A SWXData class with time series and ``region_code_<code>`` for
             every region code present in the track.
         """
         measurements = self.get_all_tracks(flavor=flavor)
@@ -300,7 +308,14 @@ class REACHTrack(SWXData):
         ts.meta["statistic"] = statistic
         ts.meta["integration_time"] = str(integration_time)
         ts.meta["flavor"] = flavor.name
-        return ts
+
+        schema = REACHDataSchema()
+
+        return REACHRegionTS(
+            timeseries=ts,
+            meta=ts.meta,
+            schema=schema,
+        )
 
     def get_single_track(self, sensor_id: SensorId | int) -> TimeSeries:
         """
