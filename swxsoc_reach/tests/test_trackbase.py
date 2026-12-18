@@ -48,8 +48,8 @@ def test_truncate_does_not_modify_original(reach_track_swx):
     assert len(truncated_track.time) == original_len
 
 
-def test_to_tracks_filters_all_sensors_by_flavor(reach_track_swx):
-    tracks = reach_track_swx.to_tracks(Flavor.X)
+def test_get_all_tracks_filters_all_sensors_by_flavor(reach_track_swx):
+    tracks = reach_track_swx.get_all_tracks(Flavor.X)
     flavor_grid = np.vectorize(Flavor.from_str)(
         reach_track_swx["dosimeter_flavors"].data
     )
@@ -92,9 +92,9 @@ def test_to_tracks_filters_all_sensors_by_flavor(reach_track_swx):
     assert set(tracks["direction"]) == {"north", "south"}
 
 
-def test_to_region_indices_aggregates_each_region(reach_track_swx):
-    tracks = reach_track_swx.to_tracks(Flavor.X)
-    aggregated = reach_track_swx.to_region_indices(
+def test_to_region_ts_aggregates_each_region(reach_track_swx):
+    tracks = reach_track_swx.get_all_tracks(Flavor.X)
+    aggregated = reach_track_swx.to_region_ts(
         Flavor.X,
         integration_time=10 * u.s,
         statistic="count",
@@ -199,17 +199,17 @@ def test_truncate_no_overlap(reach_track_swx):
 
 def test_plot_creates_axis_per_track_parameter(reach_track_swx, monkeypatch):
     monkeypatch.setattr(plt, "show", lambda: None)
-    reach_track_swx.plot(reach_id=SensorId.from_str(0))
+    reach_track_swx.plot(sensor_id=SensorId.from_str(0))
 
     fig = plt.gcf()
-    ts = reach_track_swx.get_track(reach_id=SensorId.from_str(0))
+    ts = reach_track_swx.get_single_track(sensor_id=SensorId.from_str(0))
     y_columns = [col for col in ts.colnames if col != "time"]
     assert len(fig.axes) == len(y_columns)
 
 
 def test_plot_labels_last_axis_time(reach_track_swx, monkeypatch):
     monkeypatch.setattr(plt, "show", lambda: None)
-    reach_track_swx.plot(reach_id=SensorId.from_str(0))
+    reach_track_swx.plot(sensor_id=SensorId.from_str(0))
 
     fig = plt.gcf()
     assert fig.axes[-1].get_xlabel() == "Time"
@@ -217,7 +217,7 @@ def test_plot_labels_last_axis_time(reach_track_swx, monkeypatch):
 
 def test_plot_time_axis_uses_hms_formatter(reach_track_swx, monkeypatch):
     monkeypatch.setattr(plt, "show", lambda: None)
-    reach_track_swx.plot(reach_id=SensorId.from_str(0))
+    reach_track_swx.plot(sensor_id=SensorId.from_str(0))
 
     fig = plt.gcf()
     formatter = fig.axes[-1].xaxis.get_major_formatter()
@@ -227,10 +227,10 @@ def test_plot_time_axis_uses_hms_formatter(reach_track_swx, monkeypatch):
 
 def test_plot_uses_title_from_meta(reach_track_swx, monkeypatch):
     monkeypatch.setattr(plt, "show", lambda: None)
-    reach_track_swx.plot(reach_id=SensorId.from_str(0))
+    reach_track_swx.plot(sensor_id=SensorId.from_str(0))
 
     fig = plt.gcf()
-    # Title should contain the reach_id string
+    # Title should contain the sensor_id string
     assert fig.axes[0].get_title() != ""
 
 
@@ -250,12 +250,12 @@ def test_plot_raises_when_no_parameters(monkeypatch):
 
     monkeypatch.setattr(plt, "show", lambda: None)
     with pytest.raises(Exception):  # Could be KeyError or other errors
-        track.plot(reach_id=SensorId.from_str(0))
+        track.plot(sensor_id=SensorId.from_str(0))
 
 
 def test_plotgeo_creates_geoaxes(reach_track_swx, monkeypatch):
     monkeypatch.setattr(plt, "show", lambda: None)
-    reach_track_swx.plotgeo(reach_id=SensorId.from_str(0))
+    reach_track_swx.plotgeo(sensor_id=SensorId.from_str(0))
 
     fig = plt.gcf()
     assert len(fig.axes) >= 1
@@ -266,27 +266,27 @@ def test_plotgeo_creates_geoaxes(reach_track_swx, monkeypatch):
 def test_plotgeo_accepts_second_dosimeter(reach_track_swx, monkeypatch):
     monkeypatch.setattr(plt, "show", lambda: None)
     # dose_index=1 selects the second dosimeter and should not raise.
-    reach_track_swx.plotgeo(reach_id=SensorId.from_str(0), dose_index=1)
+    reach_track_swx.plotgeo(sensor_id=SensorId.from_str(0), dose_index=1)
 
 
 def test_plotgeo_raises_for_invalid_dose_index(reach_track_swx, monkeypatch):
     monkeypatch.setattr(plt, "show", lambda: None)
     with pytest.raises(ValueError):
-        reach_track_swx.plotgeo(reach_id=SensorId.from_str(0), dose_index=2)
+        reach_track_swx.plotgeo(sensor_id=SensorId.from_str(0), dose_index=2)
 
 
 def test_timeseries_has_region_code_column(reach_track_swx):
-    ts = reach_track_swx.get_track(reach_id=SensorId.from_str(0))
+    ts = reach_track_swx.get_single_track(sensor_id=SensorId.from_str(0))
     assert "region_code" in ts.colnames
     assert len(ts["region_code"]) == len(ts.time)
 
 
-def test_get_track_filters_nonfinite_measurements(reach_track_swx):
+def test_get_single_track_filters_nonfinite_measurements(reach_track_swx):
     reach_index = SensorId.from_str(0).to_index()
     reach_track_swx["dose_rate"].data[0, reach_index, 0] = np.nan
     reach_track_swx["lat"].data[1, reach_index] = np.nan
 
-    ts = reach_track_swx.get_track(reach_id=SensorId.from_str(0))
+    ts = reach_track_swx.get_single_track(sensor_id=SensorId.from_str(0))
 
     assert len(ts) == len(reach_track_swx.time) - 2
     assert np.isfinite(ts["dose0"].value).all()

@@ -16,7 +16,7 @@ This data container provides a number of methods for accessing and manipulating 
 The raw data is stored in the ``data`` attribute of the ``REACHTrack`` object, which is a dictionary containing three keys: ``timeseries``, ``support`` and ``spectra``.
 Generally, it should not be necessary for users to access the data directly, as the class provides convenient methods for extracting and plotting the data.
 
-For example, use :meth:`REACHTrack.get_track` to extract a time-ordered
+For example, use :meth:`REACHTrack.get_single_track` to extract a time-ordered
 :class:`astropy.timeseries.TimeSeries` for a specific satellite.
 Each satellite has two dosimeters, so the returned time series contains two dose-rate columns, ``dose0`` and ``dose1``, along with the satellite's geodetic coordinates and a region code.
 
@@ -29,7 +29,7 @@ Each satellite has two dosimeters, so the returned time series contains two dose
    >>> from swxsoc_reach import _test_file_track
 
    >>> track = REACHTrack.load(_test_file_track)
-   >>> ts = track.get_track(reach_id=SensorId.REACH_101)
+   >>> ts = track.get_single_track(sensor_id=SensorId.REACH_101)
    >>> print(ts.colnames)
    ['time', 'dose0', 'dose1', 'longitude', 'latitude', 'altitude', 'region_code']
    >>> len(ts)
@@ -52,18 +52,18 @@ You can also truncate the track to a specific time range using :meth:`REACHTrack
    >>> start = track.time[0]  # Start from the first timestamp
    >>> end = track.time[10]
    >>> truncated = track.truncate(start, end)
-   >>> print(f"Original length: {len(track.get_track(SensorId.REACH_101))}")
+   >>> print(f"Original length: {len(track.get_single_track(SensorId.REACH_101))}")
    Original length: 13
-   >>> print(f"Truncated length: {len(truncated.get_track(SensorId.REACH_101))}")
+   >>> print(f"Truncated length: {len(truncated.get_single_track(SensorId.REACH_101))}")
    Truncated length: 11
 
 There are also a couple of built-in plotting methods for quick-look visualization of the track data:
 
 .. doctest::
 
-   >>> track.plot(reach_id=SensorId.REACH_101)  # doctest: +SKIP
+   >>> track.plot(sensor_id=SensorId.REACH_101)  # doctest: +SKIP
      # This will show a multi-panel plot of dose rates and coordinates vs time for the specified satellite.
-   >>> track.plotgeo(reach_id=SensorId.REACH_101)  # doctest: +SKIP
+   >>> track.plotgeo(sensor_id=SensorId.REACH_101)  # doctest: +SKIP
      # This will show a global map of the satellite's track colored by dose rate or region code.
 
 Combining Tracks

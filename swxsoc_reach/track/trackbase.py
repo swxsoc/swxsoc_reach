@@ -450,33 +450,33 @@ class REACHTrack(SWXData):
             schema=self.schema,
         )
 
-    def plot(self, reach_id: SensorId | int) -> None:
+    def plot(self, sensor_id: SensorId | int) -> None:
         """Plot track parameters as a function of time.
 
         Builds a vertically stacked set of subplots for all columns returned by
-        :meth:`get_track` except ``time``. The ``dose0`` and ``dose1`` series
+        :meth:`get_single_track` except ``time``. The ``dose0`` and ``dose1`` series
         are plotted as ``log10(dose)`` and all other series are plotted in their
         native units. The figure title uses ``ts.meta['title']`` when present,
         otherwise it falls back to ``"{reach_id}"`` from track metadata.
 
         Parameters
         ----------
-        reach_id : SensorId or int
+        sensor_id : SensorId or int
             Sensor selector (0-31 or SensorId enum). Passed through to
-            :meth:`get_track`.
+            :meth:`get_single_track`.
 
         Raises
         ------
         ValueError
             If no plottable track parameters are available.
-            Any :class:`ValueError` raised by :meth:`get_track` may also
+            Any :class:`ValueError` raised by :meth:`get_single_track` may also
             propagate for invalid sensor selection.
         """
         import matplotlib.dates as mdates
         import matplotlib.pyplot as plt
 
         # Get Specific Track TimeSeries for the Given Sensor and Dosimeter
-        ts = self.get_single_track(reach_id)
+        ts = self.get_single_track(sensor_id)
 
         y_columns = [col for col in ts.colnames if col != "time"]
         if not y_columns:
@@ -535,7 +535,7 @@ class REACHTrack(SWXData):
         ----------
         sensor_id : SensorId or int
             Sensor selector (0-31 or SensorId enum). Passed through to
-            :meth:`get_track`.
+            :meth:`get_single_track`.
         dose_index : int, optional
             Dosimeter index (0 or 1) selecting which dose-rate column
             (``dose0`` or ``dose1``) is used to color the points. Default is 0.
