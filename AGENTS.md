@@ -107,7 +107,7 @@ produces the L1G geomap CDF + PNGs.
 | [io/](swxsoc_reach/io/) | File dispatch (UDL JSON/CSV/CDF) → DataFrame/`SWXData`; housekeeping DB stub | `read_file()`, `read_udl_json()`, `read_udl_csv()`, `record_housekeeping()` |
 | [net/](swxsoc_reach/net/) | UDL HTTP query, auth, AIMD rate limiting; Fido client | `download_UDL_reach_window()`, `resolve_udl_auth()`, `AdaptiveRateController`, `REACHClient` |
 | [historical/](swxsoc_reach/historical/) | Multi-day orchestration, telemetry, S3 upload | `run_download()`, `run_process()`, `HistoricalTelemetry`, `upload_cdf_to_s3()` |
-| [track/](swxsoc_reach/track/) | L1C CDF wrapper; per-sensor extraction, geomapping | `REACHTrack.load()/.get_track()/.to_geomap()/.truncate()/.plot()/.plotgeo()` |
+| [track/](swxsoc_reach/track/) | L1C CDF wrapper; per-sensor extraction, geomapping | `REACHTrack.load()/.get_single_track()/.to_geomap()/.truncate()/.plot()/.plotgeo()` |
 | [geomap/](swxsoc_reach/geomap/) | L1G gridded map storage + plotting | `GenericGeoMap.load()/.map_data()/.lon_lat_grid()/.plot()` |
 | [visualization/](swxsoc_reach/visualization/) | Cartopy region maps, geomaps, dose plots | `plot_geomap()`, `plot_regions()`, `plot_region_contours()` |
 | [util/](swxsoc_reach/util/) | Enums, CDF schema, geometry, filename helpers | `Region`, `Flavor`, `SensorId`, `REACHDataSchema`, `create_reach_filename()` |
