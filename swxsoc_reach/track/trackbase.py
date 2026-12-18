@@ -310,10 +310,26 @@ class REACHTrack(SWXData):
         ts.meta["flavor"] = flavor.name
 
         schema = REACHDataSchema()
+        meta = dict(schema.default_global_attributes)
+
+        # MAP Start/End Time Keywords
+        meta["Time_start"] = ts.time[0].isot
+        meta["Time_end"] = ts.time[-1].isot
+        meta["Time_resolution"] = str((ts.time[-1] - ts.time[0]).sec * u.s)
+
+        meta["Data_version"] = "1.0.0"
+        meta["Data_level"] = "l1r"
+        meta["Instrument_mode"] = str(
+            Flavor.ALL
+        )  # TODO: Should not be hardcoded; should be derived from the data.
+        meta["Flavor"] = str(
+            Flavor.ALL.name
+        )  # TODO: Should not be hardcoded; should be derived from the data.
+        meta["coordinate_system"] = "geodetic"
 
         return REACHRegionTS(
             timeseries=ts,
-            meta=ts.meta,
+            meta=meta,
             schema=schema,
         )
 

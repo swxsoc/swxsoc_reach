@@ -104,7 +104,7 @@ def test_to_region_ts_aggregates_each_region(reach_track_swx):
 
     assert aggregated.meta["statistic"] == "count"
     assert aggregated.meta["integration_time"] == "10.0 s"
-    assert set(aggregated.colnames) == {
+    assert set(aggregated.timeseries.colnames) == {
         "time",
         *[f"region_code_{code}" for code in expected_codes],
     }
