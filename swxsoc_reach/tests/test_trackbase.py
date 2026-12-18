@@ -242,7 +242,7 @@ def test_plot_raises_when_no_parameters(monkeypatch):
 
     schema = REACHDataSchema()
     meta = dict(schema.default_global_attributes)
-    meta["Data_level"] = "L2"
+    meta["Data_level"] = "L1G"
     meta["Data_version"] = "1.0.0"
     meta["Descriptor"] = "test"
 

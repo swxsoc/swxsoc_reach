@@ -834,7 +834,7 @@ class REACHTrack(SWXData):
         meta["Time_resolution"] = str((self.time[-1] - self.time[0]).sec * u.s)
 
         meta["Data_version"] = "1.0.0"
-        meta["Data_level"] = "l2"
+        meta["Data_level"] = "l1g"
         meta["Instrument_mode"] = str(
             Flavor.ALL
         )  # TODO: Should not be hardcoded; should be derived from the data.
