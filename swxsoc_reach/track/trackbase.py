@@ -141,7 +141,7 @@ class REACHTrack(SWXData):
             schema=self.schema,
         )
 
-    def to_tracks(self, flavor: Flavor) -> TimeSeries:
+    def get_all_tracks(self, flavor: Flavor) -> TimeSeries:
         """
         Return region-coded observations for all dosimeters of a flavor.
 
@@ -248,7 +248,7 @@ class REACHTrack(SWXData):
             A time series with one column named ``region_code_<code>`` for
             every region code present in the track.
         """
-        measurements = self.to_tracks(flavor=flavor)
+        measurements = self.get_all_tracks(flavor=flavor)
         valid_statistics = {
             "sum": np.sum,
             "mean": np.mean,
@@ -302,13 +302,13 @@ class REACHTrack(SWXData):
         ts.meta["flavor"] = flavor.name
         return ts
 
-    def get_track(self, reach_id: SensorId | int) -> TimeSeries:
+    def get_single_track(self, sensor_id: SensorId | int) -> TimeSeries:
         """
         Retrieve a time series of tracking data for a specific sensor.
 
         Parameters
         ----------
-        reach_id : SensorId or int
+        sensor_id : SensorId or int
             Sensor selector. If a ``SensorId`` is provided, it must represent a
             single sensor. If an ``int`` is provided, it is interpreted as a
             zero-based sensor index (0-31), not a REACH numeric id.
@@ -331,10 +331,8 @@ class REACHTrack(SWXData):
             If integer ``reach_id`` is outside 0-31, or if ``reach_id`` does
             not resolve to a single valid sensor.
         """
-        if isinstance(reach_id, int):
-            sensor_id = SensorId.from_str(reach_id)
-        else:
-            sensor_id = reach_id
+        if isinstance(sensor_id, int):
+            sensor_id = SensorId.from_str(sensor_id)
 
         reach_index = sensor_id.to_index()
 
@@ -463,7 +461,7 @@ class REACHTrack(SWXData):
         import matplotlib.pyplot as plt
 
         # Get Specific Track TimeSeries for the Given Sensor and Dosimeter
-        ts = self.get_track(reach_id)
+        ts = self.get_single_track(reach_id)
 
         y_columns = [col for col in ts.colnames if col != "time"]
         if not y_columns:
@@ -511,7 +509,7 @@ class REACHTrack(SWXData):
         fig.tight_layout()
         plt.show()
 
-    def plotgeo(self, reach_id: SensorId | int, dose_index: int = 0) -> None:
+    def plotgeo(self, sensor_id: SensorId | int, dose_index: int = 0) -> None:
         """Plot the track on a global geomap.
 
         Displays track observations as points and lines on a global map with
@@ -520,7 +518,7 @@ class REACHTrack(SWXData):
 
         Parameters
         ----------
-        reach_id : SensorId or int
+        sensor_id : SensorId or int
             Sensor selector (0-31 or SensorId enum). Passed through to
             :meth:`get_track`.
         dose_index : int, optional
@@ -533,7 +531,7 @@ class REACHTrack(SWXData):
             If dose_index is not 0 or 1, if no plottable track parameters are available,
         """
         # Get Specific Track TimeSeries for the Given Sensor and Dosimeter
-        ts = self.get_track(reach_id=reach_id)
+        ts = self.get_single_track(sensor_id=sensor_id)
         lon = ts["longitude"]
         lat = ts["latitude"]
         cmap = "viridis"
