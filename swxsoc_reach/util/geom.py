@@ -748,11 +748,11 @@ def spherical_polygons_to_region_code(
 
     Components are unions of their boundary groups; rings within one group
     retain the converter's shared component semantics. If multiple regions
-    contain a point on a shared boundary, a containing grid hint wins; without
-    a hint, the smallest matching region code wins. ``candidate_region_codes``
-    optionally supplies a grid-derived first guess for each point; spherical
-    containment still verifies the result, and other regions are checked if
-    the hint does not contain the point.
+    contain a point (on a shared boundary or in an overlap), a containing grid
+    hint wins; otherwise, the smallest matching region code wins.
+    ``candidate_region_codes`` optionally supplies a first guess for each point.
+    Spherical containment still verifies the result, and other regions are
+    checked if the hint does not contain the point.
     Missing matches are returned as ``None`` for scalar queries and ``NaN``
     for array queries.
     """

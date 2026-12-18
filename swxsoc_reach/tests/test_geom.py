@@ -106,21 +106,22 @@ def test_spherical_polygon_save_load_and_query(tmp_path):
     assert np.isnan(batch[2])
 
 
-def test_spherical_polygon_query_has_deterministic_boundary_tie_break():
-    """Overlapping boundary matches resolve to the lowest region code."""
+def test_spherical_polygon_query_has_deterministic_overlap_tie_break():
+    """Overlaps prefer a containing hint, then fall back to the lowest code."""
     polygon = SphericalPolygon.from_lonlat(
         [-1.0, 1.0, 1.0, -1.0],
         [-1.0, -1.0, 1.0, 1.0],
         center=(0.0, 0.0),
     )
 
-    result = geom_util.spherical_polygons_to_region_code(
-        0.0,
-        0.0,
-        {1: [[polygon]], -1: [[polygon]]},
+    polygons = {1: [[polygon]], -1: [[polygon]]}
+    assert geom_util.spherical_polygons_to_region_code(0.0, 0.0, polygons) == -1
+    assert (
+        geom_util.spherical_polygons_to_region_code(
+            0.0, 0.0, polygons, candidate_region_codes=1
+        )
+        == 1
     )
-
-    assert result == -1
 
 
 def test_reduce_region_polygon_points_removes_fraction_of_vertices():
