@@ -215,11 +215,26 @@ def test_plot_without_colorbar_has_single_axes(test_geomap):
     assert len(ax.figure.axes) == 1
 
 
-def test_plot_count_statistic_uses_linear_scale(test_geomap):
-    """statistic='count' should plot on a linear scale regardless of log_scale."""
-    ax, mesh = test_geomap.plot(flavor=Flavor.X, statistic="count", log_scale=True)
+def test_plot_count_statistic_uses_linear_scale_and_draws_contours(
+    test_geomap, monkeypatch
+):
+    """Count maps stay linear and draw data contours with the default log_scale."""
+    _, ax = plt.subplots(subplot_kw={"projection": ccrs.EqualEarth()})
+    original_contour = ax.contour
+    contour_calls = []
+
+    def record_contour(*args, **kwargs):
+        contour_calls.append(kwargs)
+        return original_contour(*args, **kwargs)
+
+    monkeypatch.setattr(ax, "contour", record_contour)
+    _, mesh = test_geomap.plot(
+        flavor=Flavor.X, ax=ax, statistic="count", add_colorbar=False
+    )
+
     # Linear count scale should not use the fixed log range of [-7, -2].
     assert mesh.norm.vmin != -7
+    assert len(contour_calls) == 1
 
 
 def test_plot_linear_scale_non_count(test_geomap):

@@ -366,7 +366,7 @@ class GenericGeoMap(SWXData):
                     linewidths=0.8,
                 )
             elif (
-                not log_scale
+                not use_log_scale
                 and finite_contours.size > 1
                 and np.nanmin(finite_contours) < np.nanmax(finite_contours)
             ):
