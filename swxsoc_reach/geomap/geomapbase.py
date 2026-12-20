@@ -210,13 +210,8 @@ class GenericGeoMap(SWXData):
         projection: ccrs.Projection | None = None,
     ) -> tuple["plt.Axes", "mpl.collections.QuadMesh"]:
         """
-        Plot the geospatial dose-rate map and return the axes and mesh artist.
+        Plot the geospatial dose-rate map on a map of the globe and return the axes and mesh artist.
 
-        Dose-rate values are displayed on a log10 scale by default. Region contours,
-        coastlines, and gridlines are always drawn. When ``draw_contours=True``,
-        contour lines are overlaid from the plotted map data. The axes use a
-        cartopy ``EqualEarth`` projection by default; map coordinates are
-        interpreted as longitude and latitude in ``PlateCarree``.
 
         Parameters
         ----------
