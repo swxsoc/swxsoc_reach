@@ -221,7 +221,8 @@ class GenericGeoMap(SWXData):
         Parameters
         ----------
         flavor : Flavor
-            Which dosimeter flavor to plot. Must be a :class:`Flavor` member.
+            Required dosimeter flavor to plot. Must be a :class:`Flavor` member.
+            Unlike previous versions, there is no default flavor.
         ax : matplotlib.axes.Axes, optional
             Axes to draw into.  When ``None`` (default) a new figure and axes
             are created with an ``EqualEarth`` projection.
@@ -243,10 +244,13 @@ class GenericGeoMap(SWXData):
             Ignored when ``statistic="count"``.
         draw_contours : bool, optional
             When ``True`` draw contour lines from the plotted map data on top of
-            the filled mesh. Default is ``True``.
+            the filled mesh. For log-scaled dose-rate maps, contour levels are
+            ``1e-6``, ``1e-5``, ``1e-4``, ``1e-3``, and ``1e-2`` in map units.
+            Default is ``True``.
         draw_regions : bool, optional
-            When ``True`` (default) label the region contours drawn by
-            :func:`~swxsoc_reach.visualization.viz.plot_geomap`.
+            When ``True``, label the region contours drawn by
+            :func:`~swxsoc_reach.visualization.viz.plot_geomap`. Default is
+            ``False``.
         contour_blur_sigma : float, optional
             Gaussian blur sigma (in pixels) applied to the map before contour
             extraction. Set to ``0`` to disable smoothing. Default is ``1.0``.
@@ -286,7 +290,7 @@ class GenericGeoMap(SWXData):
             colorbarmin = -7
             colorbar_label = f"{data_unit}"
             contour_data = np.where(_md > 0, np.log10(_md), np.nan)
-            # Plot contours only at 1e-4, 1e-3, 1e-2.
+            # Plot contours at 1e-6, 1e-5, 1e-4, 1e-3, and 1e-2.
             contour_levels = np.array([-6, -5, -4, -3, -2], dtype=float)
             contour_linestyles = [
                 "solid",
