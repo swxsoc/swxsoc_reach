@@ -483,9 +483,11 @@ class GenericGeoMap(SWXData):
         # If this gets very ugly in the future we can consider a separate schema just for GeoMaps.
         # ===
         # We don't want to derive the resolution for the Epoch coordinate since it's not a regular time series, it's just a single timestamp representing the map time.
-        schema.variable_attribute_schema["attribute_key"]["RESOLUTION"]["derived"] = (
-            False
+        resolution_schema = schema.variable_attribute_schema["attribute_key"].get(
+            "RESOLUTION"
         )
+        if resolution_schema is not None:
+            resolution_schema["derived"] = False
 
         # Load data using the handler and return a REACHTrack object
         timeseries, support, spectra, meta = handler.load_data(file_path)
