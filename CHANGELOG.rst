@@ -8,7 +8,11 @@ The format is based on `Keep a Changelog <https://keepachangelog.com/en/1.0.0/>`
 Unreleased
 ----------
 
-* Updated geomap contour levels and linestyles for better visualization of log-scaled data.
+* Changed the L2 geomap product to L1G: ``REACHTrack.to_geomap`` now sets ``Data_level`` to ``l1g``, and ``process_file`` output filenames and tests use ``l1g``.
+* Expanded ``create_reach_filename`` tests to cover mode and descriptor combinations, including the ``prelim`` and ``5s`` descriptors for L1, L1G, L1R, L2, L2G, and L2R.
+* Raised the minimum supported Python version to 3.11, dropped 3.10, and added Python 3.14 to the CI matrix and package classifiers.
+* Fixed setuptools build warnings by using an SPDX license string, pointing ``license-files`` at ``LICENSE.md``, and switching to package discovery.
+* Updated geomap contour levels and linestyles for better visualization of log-scaled data and new default projection settings.
 * Added ``REACHTrack`` addition for combining compatible tracks, including support and spectra data concatenation, duplicate-entry removal with logging, regression tests, and user-guide documentation.
 * Added :class:`~swxsoc_reach.track.trackbase.REACHTrack`, a container for L1C dosimeter track data.
 * Added :class:`~swxsoc_reach.geomap.geomapbase.GenericGeoMap`, a SunPy-like gridded geospatial map container with per-statistic/per-flavor data access.
