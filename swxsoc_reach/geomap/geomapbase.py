@@ -207,6 +207,7 @@ class GenericGeoMap(SWXData):
         draw_contours: bool = True,
         draw_regions: bool = False,
         contour_blur_sigma: float = 1.0,
+        projection: ccrs.Projection | None = None,
     ) -> tuple["plt.Axes", "mpl.collections.QuadMesh"]:
         """
         Plot the geospatial dose-rate map and return the axes and mesh artist.
@@ -214,7 +215,8 @@ class GenericGeoMap(SWXData):
         Dose-rate values are displayed on a log10 scale by default. Region contours,
         coastlines, and gridlines are always drawn. When ``draw_contours=True``,
         contour lines are overlaid from the plotted map data. The axes use a
-        cartopy ``PlateCarree`` projection.
+        cartopy ``EqualEarth`` projection by default; map coordinates are
+        interpreted as longitude and latitude in ``PlateCarree``.
 
         Parameters
         ----------
@@ -222,7 +224,10 @@ class GenericGeoMap(SWXData):
             Which dosimeter flavor to plot. Must be a :class:`Flavor` member.
         ax : matplotlib.axes.Axes, optional
             Axes to draw into.  When ``None`` (default) a new figure and axes
-            are created with a ``PlateCarree`` projection.
+            are created with an ``EqualEarth`` projection.
+        projection : cartopy.crs.Projection, optional
+            Projection to use when creating new axes. Defaults to
+            ``EqualEarth``. Ignored when ``ax`` is provided.
         add_colorbar : bool, optional
             Whether to add a colorbar to the figure.  Default is ``True``.
         statistic : str, optional
@@ -231,9 +236,10 @@ class GenericGeoMap(SWXData):
             When ``"count"``, the color scale is linear regardless of
             ``log_scale``.
         log_scale : bool, optional
-            When ``True`` (default) plot ``log10(map_data)`` (positive values
-            only) with fixed range ``[-7, -2]``. When ``False`` plot linear
-            ``map_data`` values and use matplotlib's default autoscaling.
+            When ``True`` (default) plot positive ``map_data`` values with a
+            logarithmic color scale spanning ``[1e-7, 1e-2]``. When ``False``
+            plot linear ``map_data`` values and use matplotlib's default
+            autoscaling.
             Ignored when ``statistic="count"``.
         draw_contours : bool, optional
             When ``True`` draw contour lines from the plotted map data on top of
@@ -255,8 +261,8 @@ class GenericGeoMap(SWXData):
 
         Notes
         -----
-        - With ``log_scale=True`` the color scale is fixed to ``[-7, -2]`` in
-          log10(rad/s).
+        - With ``log_scale=True`` the color scale is fixed to ``[1e-7, 1e-2]``
+          in the map data's units.
         """
 
         data_unit = self[f"{statistic}_map"].unit
@@ -278,11 +284,18 @@ class GenericGeoMap(SWXData):
         elif use_log_scale:
             colorbarmax = -2
             colorbarmin = -7
-            colorbar_label = f"log ({data_unit})"
+            colorbar_label = f"{data_unit}"
             contour_data = np.where(_md > 0, np.log10(_md), np.nan)
             # Plot contours only at 1e-4, 1e-3, 1e-2.
-            contour_levels = np.array([-4.5, -4, -3.5, -3, -2], dtype=float)
-            contour_linestyles = ["solid", "dashed", "dotted", "dashdot", "solid"]
+            contour_levels = np.array([-6, -5, -4, -3, -2], dtype=float)
+            contour_linestyles = [
+                "solid",
+                "dashed",
+                "dotted",
+                "dashdot",
+                "solid",
+                "dashed",
+            ]
         else:
             colorbarmax = None
             colorbarmin = None
@@ -298,7 +311,11 @@ class GenericGeoMap(SWXData):
                 1,
                 1,
                 1,
-                projection=ccrs.PlateCarree(central_longitude=0),
+                projection=(
+                    projection
+                    if projection is not None
+                    else ccrs.EqualEarth(central_longitude=0)
+                ),
             )
         else:
             fig = ax.figure
@@ -343,6 +360,7 @@ class GenericGeoMap(SWXData):
                     xylon,
                     xylat,
                     contour_source,
+                    transform=ccrs.PlateCarree(),
                     levels=contour_levels,
                     colors="black",
                     linestyles=contour_linestyles,
@@ -359,6 +377,7 @@ class GenericGeoMap(SWXData):
                     xylon,
                     xylat,
                     contour_source,
+                    transform=ccrs.PlateCarree(),
                     colors="black",
                     linewidths=0.8,
                     levels=contour_levels,
@@ -376,27 +395,37 @@ class GenericGeoMap(SWXData):
             time_str = f"{time_start.iso} - {time_end.iso}"
         plot_title = f"REACH-{flavor.name} ({flavor.label}) {statistic} {time_str}"
         ax.set_title(plot_title)
+        # Okabe-Ito palette
 
-        cmap = plt.get_cmap("coolwarm").copy()
+        cmap = plt.get_cmap("rainbow").copy()
+        # cmap = mpl.colors.ListedColormap(okabe_ito, name="okabe_ito")
         cmap.set_bad((1, 1, 1, 0))  # transparent so land fill shows through gaps
 
         plot_data = contour_data
+        mesh_kwargs = {"cmap": cmap}
+        if use_log_scale:
+            plot_data = np.ma.masked_where(~np.isfinite(_md) | (_md <= 0), _md)
+            mesh_kwargs["norm"] = mpl.colors.LogNorm(
+                vmin=10**colorbarmin, vmax=10**colorbarmax, clip=True
+            )
+        else:
+            mesh_kwargs.update(vmin=colorbarmin, vmax=colorbarmax)
         last_mesh = ax.pcolormesh(
             xylon,
             xylat,
             plot_data,
-            vmin=colorbarmin,
-            vmax=colorbarmax,
-            cmap=cmap,
+            transform=ccrs.PlateCarree(),
+            **mesh_kwargs,
         )
         if add_colorbar:
             cbar = fig.colorbar(
                 last_mesh, ax=ax, label=colorbar_label, orientation="horizontal"
             )
             if use_log_scale:
-                ticks = np.arange(colorbarmin, colorbarmax + 1)
+                log_ticks = np.arange(colorbarmin, colorbarmax + 1)
+                ticks = np.power(10.0, log_ticks)
                 cbar.set_ticks(ticks)
-                cbar.set_ticklabels([f"$10^{{{int(t)}}}$" for t in ticks])
+                cbar.set_ticklabels([f"$10^{{{int(t)}}}$" for t in log_ticks])
                 if draw_contours and contour_levels is not None:
                     contour_markers = contour_levels[
                         (contour_levels >= colorbarmin)
@@ -404,7 +433,7 @@ class GenericGeoMap(SWXData):
                     ]
                     if contour_markers.size > 0:
                         cbar.ax.vlines(
-                            contour_markers,
+                            np.power(10.0, contour_markers),
                             0.0,
                             1.0,
                             transform=cbar.ax.get_xaxis_transform(),
