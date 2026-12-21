@@ -94,18 +94,22 @@ class REACHTrack(SWXData):
         timeseries = timeseries[unique_indices]
 
         support = {}
+        # Loop through Support Variables
         for key, data in self.data["support"].items():
             other_data = other.data["support"][key]
+            # Make sure the non-time dimensions match for support variables
             if data.data.shape[1:] != other_data.data.shape[1:]:
                 raise ValueError(
                     f"Support variable {key!r} has incompatible dimensions."
                 )
+            # If the support variable is time-indexed, concatenate and remove duplicates
             if data.data.shape[0] == len(self.time) and other_data.data.shape[0] == len(
                 other.time
             ):
                 support_data = np.concatenate((data.data, other_data.data), axis=0)[
                     unique_indices
                 ]
+            # otherwise, if the support variable is static, check that the data matches exactly
             else:
                 if data.data.shape != other_data.data.shape or not np.array_equal(
                     data.data,
