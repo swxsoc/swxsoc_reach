@@ -11,6 +11,7 @@ import numpy as np
 import numpy.typing as npt
 from scipy.ndimage import gaussian_filter
 from spherical_geometry.polygon import SingleSphericalPolygon, SphericalPolygon
+from spherical_geometry.vector import lonlat_to_vector
 
 from swxsoc_reach import _data_directory
 from swxsoc_reach.util.enums import Region
@@ -777,6 +778,96 @@ def reduce_region_polygon_points(
     return reduced
 
 
+def _polygon_cap_filter(
+    polygon: SingleSphericalPolygon,
+) -> tuple[npt.NDArray[np.float64], float] | None:
+    """Build a spherical cap that bounds a single polygon, for fast rejection.
+
+    The cap centre is the normalised sum of the polygon vertices. Its radius is
+    the largest angle from the centre to any vertex, expressed as ``cos_radius``.
+    Because the radius is below 90 degrees, the cap is convex on the sphere, so
+    the polygon edges (great-circle arcs between vertices) lie inside it.
+
+    Parameters
+    ----------
+    polygon : SingleSphericalPolygon
+        Boundary to bound. Only plain ``SingleSphericalPolygon`` instances are
+        eligible; ``SphericalPolygon`` objects, which may hold several
+        boundaries, are skipped.
+
+    Returns
+    -------
+    tuple[numpy.ndarray, float] or None
+        ``(centre, cos_radius)`` where ``centre`` is a unit vector and a point
+        outside the cap satisfies ``dot(centre, point) < cos_radius``. Returns
+        ``None`` when no valid cap exists: non-plain polygon type, degenerate
+        vertex sum, radius of 90 degrees or more, or a polygon that contains the
+        antipode of its centre (the large side of its boundary).
+
+    Notes
+    -----
+    A margin of ``1e-9`` is subtracted from ``cos_radius`` so that vertices on
+    the cap boundary are not rejected by floating-point error.
+    """
+    # SphericalPolygon subclasses SingleSphericalPolygon but may hold several
+    # boundaries, so only plain single polygons get a cap.
+    if type(polygon) is not SingleSphericalPolygon:
+        return None
+    vertices = np.asarray(polygon.points, dtype=float)
+    centre_sum = vertices.sum(axis=0)
+    norm = float(np.linalg.norm(centre_sum))
+    if not np.isfinite(norm) or norm == 0.0:
+        return None
+    centre = centre_sum / norm
+    cos_radius = float(np.min(vertices @ centre)) - 1e-9
+    if cos_radius <= 0.0:
+        return None
+    # The antipode of the centre lies outside the cap, so if the polygon
+    # contains it the polygon is the large side and the cap does not bound it.
+    if polygon.contains_point(-centre):
+        return None
+    return centre, cos_radius
+
+
+def _polygon_contains_point(
+    polygon: SingleSphericalPolygon,
+    cap: tuple[npt.NDArray[np.float64], float] | None,
+    longitude: float,
+    latitude: float,
+    unit_vector: npt.NDArray[np.float64],
+) -> bool:
+    """Test whether a polygon contains a point, using the cap to skip work.
+
+    If a cap is given and the point lies outside it, the point cannot be inside
+    the polygon, so the costly ``contains_lonlat`` test is skipped. Otherwise the
+    exact spherical containment test decides.
+
+    Parameters
+    ----------
+    polygon : SingleSphericalPolygon
+        Polygon to test against.
+    cap : tuple[numpy.ndarray, float] or None
+        ``(centre, cos_radius)`` from :func:`_polygon_cap_filter`, or ``None``
+        to always run the exact test.
+    longitude : float
+        Longitude of the point in degrees.
+    latitude : float
+        Latitude of the point in degrees.
+    unit_vector : numpy.ndarray
+        Cartesian unit vector of the same point, used for the cap test.
+
+    Returns
+    -------
+    bool
+        ``True`` if the point is inside the polygon, ``False`` otherwise.
+    """
+    if cap is not None:
+        centre, cos_radius = cap
+        if float(np.dot(centre, unit_vector)) < cos_radius:
+            return False
+    return bool(polygon.contains_lonlat(longitude, latitude))
+
+
 def spherical_polygons_to_region_code(
     lon: float | npt.ArrayLike,
     lat: float | npt.ArrayLike,
@@ -785,15 +876,53 @@ def spherical_polygons_to_region_code(
 ) -> int | None | npt.NDArray[np.float64]:
     """Find the region containing each lon/lat using spherical polygons.
 
-    Components are unions of their boundary groups; rings within one group
-    retain the converter's shared component semantics. If multiple regions
-    contain a point (on a shared boundary or in an overlap), a containing grid
-    hint wins; otherwise, the smallest matching region code wins.
-    ``candidate_region_codes`` optionally supplies a first guess for each point.
-    Spherical containment still verifies the result, and other regions are
-    checked if the hint does not contain the point.
-    Missing matches are returned as ``None`` for scalar queries and ``NaN``
-    for array queries.
+    Each region is a list of components, and each component is a list of
+    polygons. A point belongs to a component only if it is inside every polygon
+    in that component. A point belongs to a region if it is inside at least one
+    of the region's components.
+
+    Parameters
+    ----------
+    lon : float or array_like
+        Longitude(s) in degrees. Values are wrapped into ``[-180, 180)`` before
+        testing. Non-finite values produce no match.
+    lat : float or array_like
+        Latitude(s) in degrees, between -90 and 90 inclusive. Broadcasts against
+        ``lon``. Non-finite values produce no match.
+    polygons_by_region : dict[int, list[list[SphericalPolygon]]]
+        Region code -> components -> polygons, as returned by
+        :func:`load_region_spherical_polygons`.
+    candidate_region_codes : array_like, optional
+        Region code to test first for each point. Must broadcast to the shape of
+        ``lon`` and ``lat``. Non-finite values, and codes absent from
+        ``polygons_by_region``, are ignored for that point. The hint only changes
+        search order: containment is always verified, so a wrong hint does not
+        change a point's result when no other region claims it.
+
+    Returns
+    -------
+    int, None, or numpy.ndarray
+        For scalar ``lon`` and ``lat``, the region code as an ``int``, or ``None``
+        if no region contains the point. Otherwise, a float array of the
+        broadcast shape holding the region code, or ``NaN`` where no region
+        matches.
+
+    Raises
+    ------
+    ValueError
+        If any finite latitude lies outside ``[-90, 90]``, or if
+        ``candidate_region_codes`` cannot be broadcast to the shape of ``lon``
+        and ``lat``.
+
+    Notes
+    -----
+    If several regions contain a point (on a shared boundary or in an overlap),
+    the candidate region wins when it contains the point. Otherwise the smallest
+    matching region code wins.
+
+    Each point is tested in turn. ``_polygon_cap_filter`` is computed once per
+    polygon before the loop, and ``_polygon_contains_point`` applies it to skip
+    exact containment tests for points outside the polygon's bounding cap.
     """
     scalar_query = np.isscalar(lon) and np.isscalar(lat)
     lon_array, lat_array = np.broadcast_arrays(
@@ -815,12 +944,23 @@ def spherical_polygons_to_region_code(
 
     results = np.full(lon_array.shape, np.nan, dtype=float)
     ordered_regions = sorted(polygons_by_region)
+    cap_filters = {
+        region_code: [
+            [_polygon_cap_filter(polygon) for polygon in component]
+            for component in components
+        ]
+        for region_code, components in polygons_by_region.items()
+    }
     for flat_index, (longitude, latitude) in enumerate(
         zip(lon_array.flat, lat_array.flat, strict=True)
     ):
         if not np.isfinite(longitude) or not np.isfinite(latitude):
             continue
+        # Bound longitude to [-180, 180) so that polygons crossing the meridian are handled correctly.
         longitude = (float(longitude) + 180.0) % 360.0 - 180.0
+        latitude = float(latitude)
+        # Compute the unit vector for the query point once, to avoid repeated calculations.
+        unit_vector = np.asarray(lonlat_to_vector(longitude, latitude), dtype=float)
         search_order = ordered_regions
         if candidate_array is not None:
             candidate_code = candidate_array.flat[flat_index]
@@ -836,10 +976,18 @@ def spherical_polygons_to_region_code(
             components = polygons_by_region[region_code]
             if any(
                 all(
-                    polygon.contains_lonlat(longitude, float(latitude))
-                    for polygon in component
+                    _polygon_contains_point(
+                        polygon=polygon,
+                        cap=cap,
+                        longitude=longitude,
+                        latitude=latitude,
+                        unit_vector=unit_vector,
+                    )
+                    for polygon, cap in zip(component, caps, strict=True)
                 )
-                for component in components
+                for component, caps in zip(
+                    components, cap_filters[region_code], strict=True
+                )
             ):
                 results.flat[flat_index] = region_code
                 break
