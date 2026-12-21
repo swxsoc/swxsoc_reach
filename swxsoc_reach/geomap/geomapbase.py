@@ -221,9 +221,6 @@ class GenericGeoMap(SWXData):
         ax : matplotlib.axes.Axes, optional
             Axes to draw into.  When ``None`` (default) a new figure and axes
             are created with an ``EqualEarth`` projection.
-        projection : cartopy.crs.Projection, optional
-            Projection to use when creating new axes. Defaults to
-            ``EqualEarth``. Ignored when ``ax`` is provided.
         add_colorbar : bool, optional
             Whether to add a colorbar to the figure.  Default is ``True``.
         statistic : str, optional
@@ -249,6 +246,9 @@ class GenericGeoMap(SWXData):
         contour_blur_sigma : float, optional
             Gaussian blur sigma (in pixels) applied to the map before contour
             extraction. Set to ``0`` to disable smoothing. Default is ``1.0``.
+        projection : cartopy.crs.Projection, optional
+            Projection to use when creating new axes. Defaults to
+            ``EqualEarth``. Ignored when ``ax`` is provided.
 
         Returns
         -------
