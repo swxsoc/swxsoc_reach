@@ -147,6 +147,22 @@ Plotting
 Use :meth:`swxsoc_reach.geomap.geomapbase.GenericGeoMap.plot` to visualize the
 map:
 
+The following figure is generated from the bundled REACH test CDF. Its grid is
+coarsened to 10 degrees to make the sparse test observations easier to see:
+
+.. plot::
+   :context: reset
+
+   from swxsoc_reach import _test_file_track
+   import astropy.units as u
+   from swxsoc_reach.track.trackbase import REACHTrack
+   from swxsoc_reach.util.enums import Flavor
+
+   geomap = REACHTrack.load(_test_file_track).to_geomap(
+       lon_resolution=10.0 * u.deg, lat_resolution=10.0 * u.deg
+   )
+   geomap.plot(Flavor.X, statistic="median", draw_contours=False)
+
 .. doctest::
 
    # Region-aware rendering (default)
@@ -160,3 +176,18 @@ map:
 
 The ``plot`` method has a number of options for customizing the plot, including the ability to overlay contour lines, change the color scale, and add a colorbar.
 Check the docstring of the :meth:`swxsoc_reach.geomap.geomapbase.GenericGeoMap.plot` method for a complete list of options.
+
+By default, ``plot`` creates axes using Cartopy's Equal Earth projection. Use the
+``projection`` keyword to select a different Cartopy projection; map coordinates
+are still interpreted as longitude and latitude. If you provide an existing
+``ax``, its projection is used and ``projection`` is ignored:
+
+.. code-block:: python
+
+   from cartopy import crs as ccrs
+
+   geomap.plot(Flavor.X, projection=ccrs.Mollweide())
+
+For dose-rate statistics, the default logarithmic color scale is continuous and
+covers ``1e-7`` to ``1e-2`` in the map data's units. Non-positive values are
+masked; the ``count`` statistic remains linear.
