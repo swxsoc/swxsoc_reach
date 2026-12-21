@@ -1,6 +1,7 @@
 """Generic geospatial map container with SunPy-like map helpers."""
 
 import warnings
+from collections import defaultdict
 from copy import deepcopy
 from pathlib import Path
 
@@ -454,7 +455,9 @@ class REACHTrack(SWXData):
             A SWXData class with time series and ``region_code_<code>`` for
             every region code present in the track.
         """
-        measurements = self.get_all_tracks(flavor=flavor)
+        # Slice out the measurements for the selected flavor
+        measurements: TimeSeries = self.get_all_tracks(flavor=flavor)
+        # Input Validation
         valid_statistics = {
             "sum": np.sum,
             "mean": np.mean,
@@ -482,6 +485,8 @@ class REACHTrack(SWXData):
         time_offsets = (times - times[0]).to_value(u.s)
         bin_indices = np.floor(time_offsets / integration_time.value).astype(int)
         n_bins = bin_indices.max() + 1
+
+        # Create a new TimeSeries with one row per integration window, starting at the first measurement time.
         ts = TimeSeries(
             time=times[0] + np.arange(n_bins) * integration_time,
         )
@@ -489,19 +494,35 @@ class REACHTrack(SWXData):
         region_codes = np.asarray(measurements["region_code"], dtype=float)
         dose_rates = measurements["dose_rate"].to_value(u.rad / u.s)
         valid_regions = np.isfinite(region_codes)
-        for region_code in np.unique(region_codes[valid_regions]).astype(int):
-            values = np.full(n_bins, np.nan)
-            region_mask = valid_regions & (region_codes == region_code)
-            for bin_index in range(n_bins):
-                measurements = dose_rates[region_mask & (bin_indices == bin_index)]
-                measurements = measurements[np.isfinite(measurements)]
-                if statistic == "count":
-                    values[bin_index] = len(measurements)
-                elif measurements.size:
-                    values[bin_index] = valid_statistics[statistic](measurements)
+        finite = valid_regions & np.isfinite(dose_rates)
 
-            unit = u.count if statistic == "count" else u.rad / u.s
-            ts[f"region_code_{region_code}"] = values * unit
+        # Group finite dose rates by (region_code, bin_index) in a single pass.
+        groups: dict[tuple[int, int], list[float]] = defaultdict(list)
+        for code, bin_index, rate in zip(
+            region_codes[finite].astype(int),
+            bin_indices[finite],
+            dose_rates[finite],
+        ):
+            groups[(code, bin_index)].append(rate)
+
+        # Every region present in the track gets a column, even if all of its
+        # dose rates are non-finite. Counts default to 0; other statistics to NaN.
+        fill_value = 0.0 if statistic == "count" else np.nan
+        columns = {
+            int(code): np.full(n_bins, fill_value)
+            for code in np.unique(region_codes[valid_regions]).astype(int)
+        }
+        for (code, bin_index), rates in groups.items():
+            if statistic == "count":
+                columns[code][bin_index] = len(rates)
+            else:
+                columns[code][bin_index] = valid_statistics[statistic](
+                    np.asarray(rates)
+                )
+
+        unit = u.count if statistic == "count" else u.rad / u.s
+        for code, values in columns.items():
+            ts[f"region_code_{code}"] = values * unit
 
         ts.meta["statistic"] = statistic
         ts.meta["integration_time"] = str(integration_time)
