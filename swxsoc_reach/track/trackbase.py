@@ -513,7 +513,7 @@ class REACHTrack(SWXData):
         # MAP Start/End Time Keywords
         meta["Time_start"] = ts.time[0].isot
         meta["Time_end"] = ts.time[-1].isot
-        meta["Time_resolution"] = str((ts.time[-1] - ts.time[0]).sec * u.s)
+        meta["Time_resolution"] = str(integration_time)
 
         meta["Data_version"] = "1.0.0"
         meta["Data_level"] = "l1r"
