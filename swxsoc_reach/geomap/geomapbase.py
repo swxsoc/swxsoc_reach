@@ -6,6 +6,7 @@ from pathlib import Path
 import matplotlib as mpl
 import matplotlib.pyplot as plt
 import numpy as np
+from astropy.time import Time
 from cartopy import crs as ccrs
 from swxsoc.io.cdf_handler import CDFHandler
 from swxsoc.swxdata import SWXData
@@ -198,31 +199,28 @@ class GenericGeoMap(SWXData):
 
     def plot(
         self,
-        flavor: Flavor = Flavor.U,
+        flavor: Flavor,
         ax: "plt.Axes | None" = None,
         add_colorbar: bool = True,
         statistic: str = "median",
         log_scale: bool = True,
-        draw_contours: bool = False,
-        draw_regions: bool = True,
+        draw_contours: bool = True,
+        draw_regions: bool = False,
         contour_blur_sigma: float = 1.0,
+        projection: ccrs.Projection | None = None,
     ) -> tuple["plt.Axes", "mpl.collections.QuadMesh"]:
         """
-        Plot the geospatial dose-rate map and return the axes and mesh artist.
+        Plot the geospatial dose-rate map on a map of the globe and return the axes and mesh artist.
 
-        Dose-rate values are displayed on a log10 scale by default. Region contours,
-        coastlines, and gridlines are always drawn. When ``draw_contours=True``,
-        contour lines are overlaid from the plotted map data. The axes use a
-        cartopy ``PlateCarree`` projection.
 
         Parameters
         ----------
-        flavor : Flavor, optional
-            Which dosimeter flavor to plot. Must be a :class:`Flavor` member.
-            Default is ``Flavor.U``.
+        flavor : Flavor
+            Required dosimeter flavor to plot. Must be a :class:`Flavor` member.
+            Unlike previous versions, there is no default flavor.
         ax : matplotlib.axes.Axes, optional
             Axes to draw into.  When ``None`` (default) a new figure and axes
-            are created with a ``PlateCarree`` projection.
+            are created with an ``EqualEarth`` projection.
         add_colorbar : bool, optional
             Whether to add a colorbar to the figure.  Default is ``True``.
         statistic : str, optional
@@ -231,19 +229,26 @@ class GenericGeoMap(SWXData):
             When ``"count"``, the color scale is linear regardless of
             ``log_scale``.
         log_scale : bool, optional
-            When ``True`` (default) plot ``log10(map_data)`` (positive values
-            only) with fixed range ``[-7, -2]``. When ``False`` plot linear
-            ``map_data`` values and use matplotlib's default autoscaling.
+            When ``True`` (default) plot positive ``map_data`` values with a
+            logarithmic color scale spanning ``[1e-7, 1e-2]``. When ``False``
+            plot linear ``map_data`` values and use matplotlib's default
+            autoscaling.
             Ignored when ``statistic="count"``.
         draw_contours : bool, optional
             When ``True`` draw contour lines from the plotted map data on top of
-            the filled mesh. Default is ``False``.
+            the filled mesh. For log-scaled dose-rate maps, contour levels are
+            ``1e-6``, ``1e-5``, ``1e-4``, ``1e-3``, and ``1e-2`` in map units.
+            Default is ``True``.
         draw_regions : bool, optional
-            When ``True`` (default) label the region contours drawn by
-            :func:`~swxsoc_reach.visualization.viz.plot_geomap`.
+            When ``True``, label the region contours drawn by
+            :func:`~swxsoc_reach.visualization.viz.plot_geomap`. Default is
+            ``False``.
         contour_blur_sigma : float, optional
             Gaussian blur sigma (in pixels) applied to the map before contour
             extraction. Set to ``0`` to disable smoothing. Default is ``1.0``.
+        projection : cartopy.crs.Projection, optional
+            Projection to use when creating new axes. Defaults to
+            ``EqualEarth``. Ignored when ``ax`` is provided.
 
         Returns
         -------
@@ -255,12 +260,8 @@ class GenericGeoMap(SWXData):
 
         Notes
         -----
-        - With ``log_scale=True`` the color scale is fixed to ``[-7, -2]`` in
-          log10(rad/s).
-        - The figure title is formatted as
-          ``"{Time_start} - {Time_end} - {flavor_label} {statistic} map"``
-          using the track time range, the selected flavor's label, and the
-          statistic name.
+        - With ``log_scale=True`` the color scale is fixed to ``[1e-7, 1e-2]``
+          in the map data's units.
         """
 
         data_unit = self[f"{statistic}_map"].unit
@@ -282,10 +283,18 @@ class GenericGeoMap(SWXData):
         elif use_log_scale:
             colorbarmax = -2
             colorbarmin = -7
-            colorbar_label = f"log ({data_unit})"
+            colorbar_label = f"{data_unit}"
             contour_data = np.where(_md > 0, np.log10(_md), np.nan)
-            # Plot contours only at 1e-6, 1e-5, 1e-4, 1e-3, 1e-2.
+            # Plot contours at 1e-6, 1e-5, 1e-4, 1e-3, and 1e-2.
             contour_levels = np.array([-6, -5, -4, -3, -2], dtype=float)
+            contour_linestyles = [
+                "solid",
+                "dashed",
+                "dotted",
+                "dashdot",
+                "solid",
+                "dashed",
+            ]
         else:
             colorbarmax = None
             colorbarmin = None
@@ -301,7 +310,11 @@ class GenericGeoMap(SWXData):
                 1,
                 1,
                 1,
-                projection=ccrs.PlateCarree(central_longitude=0),
+                projection=(
+                    projection
+                    if projection is not None
+                    else ccrs.EqualEarth(central_longitude=0)
+                ),
             )
         else:
             fig = ax.figure
@@ -346,12 +359,14 @@ class GenericGeoMap(SWXData):
                     xylon,
                     xylat,
                     contour_source,
+                    transform=ccrs.PlateCarree(),
                     levels=contour_levels,
-                    cmap="Reds",
+                    colors="black",
+                    linestyles=contour_linestyles,
                     linewidths=0.8,
                 )
             elif (
-                not log_scale
+                not use_log_scale
                 and finite_contours.size > 1
                 and np.nanmin(finite_contours) < np.nanmax(finite_contours)
             ):
@@ -361,30 +376,55 @@ class GenericGeoMap(SWXData):
                     xylon,
                     xylat,
                     contour_source,
-                    cmap="Reds",
+                    transform=ccrs.PlateCarree(),
+                    colors="black",
                     linewidths=0.8,
+                    levels=contour_levels,
                 )
 
-        time_str = self.meta["Time_start"] + " - " + self.meta["Time_end"]
-        ax.set_title(f"{time_str} - {flavor.label} {statistic} map")
+        time_start = Time(self.meta["Time_start"], format="isot", scale="utc")
+        time_start.precision = 0
+        time_end = Time(self.meta["Time_end"], format="isot", scale="utc")
+        time_end.precision = 0
+        same_day = time_start.datetime.date() == time_end.datetime.date()
+
+        if same_day:
+            time_str = f"{time_start.iso} to {time_end.isot.split('T')[1]}"
+        else:
+            time_str = f"{time_start.iso} - {time_end.iso}"
+        plot_title = f"REACH-{flavor.name} ({flavor.label}) {statistic} {time_str}"
+        ax.set_title(plot_title)
+        # Okabe-Ito palette
+
+        cmap = plt.get_cmap("rainbow").copy()
+        # cmap = mpl.colors.ListedColormap(okabe_ito, name="okabe_ito")
+        cmap.set_bad((1, 1, 1, 0))  # transparent so land fill shows through gaps
 
         plot_data = contour_data
+        mesh_kwargs = {"cmap": cmap}
+        if use_log_scale:
+            plot_data = np.ma.masked_where(~np.isfinite(_md) | (_md <= 0), _md)
+            mesh_kwargs["norm"] = mpl.colors.LogNorm(
+                vmin=10**colorbarmin, vmax=10**colorbarmax, clip=True
+            )
+        else:
+            mesh_kwargs.update(vmin=colorbarmin, vmax=colorbarmax)
         last_mesh = ax.pcolormesh(
             xylon,
             xylat,
             plot_data,
-            vmin=colorbarmin,
-            vmax=colorbarmax,
-            cmap="viridis",
+            transform=ccrs.PlateCarree(),
+            **mesh_kwargs,
         )
         if add_colorbar:
             cbar = fig.colorbar(
                 last_mesh, ax=ax, label=colorbar_label, orientation="horizontal"
             )
             if use_log_scale:
-                ticks = np.arange(colorbarmin, colorbarmax + 1)
+                log_ticks = np.arange(colorbarmin, colorbarmax + 1)
+                ticks = np.power(10.0, log_ticks)
                 cbar.set_ticks(ticks)
-                cbar.set_ticklabels([f"$10^{{{int(t)}}}$" for t in ticks])
+                cbar.set_ticklabels([f"$10^{{{int(t)}}}$" for t in log_ticks])
                 if draw_contours and contour_levels is not None:
                     contour_markers = contour_levels[
                         (contour_levels >= colorbarmin)
@@ -392,11 +432,12 @@ class GenericGeoMap(SWXData):
                     ]
                     if contour_markers.size > 0:
                         cbar.ax.vlines(
-                            contour_markers,
+                            np.power(10.0, contour_markers),
                             0.0,
                             1.0,
                             transform=cbar.ax.get_xaxis_transform(),
-                            colors="red",
+                            colors="black",
+                            linestyles=contour_linestyles,
                             linewidth=1.0,
                             alpha=0.9,
                         )
@@ -441,9 +482,11 @@ class GenericGeoMap(SWXData):
         # If this gets very ugly in the future we can consider a separate schema just for GeoMaps.
         # ===
         # We don't want to derive the resolution for the Epoch coordinate since it's not a regular time series, it's just a single timestamp representing the map time.
-        schema.variable_attribute_schema["attribute_key"]["RESOLUTION"]["derived"] = (
-            False
+        resolution_schema = schema.variable_attribute_schema["attribute_key"].get(
+            "RESOLUTION"
         )
+        if resolution_schema is not None:
+            resolution_schema["derived"] = False
 
         # Load data using the handler and return a REACHTrack object
         timeseries, support, spectra, meta = handler.load_data(file_path)

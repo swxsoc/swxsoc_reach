@@ -203,3 +203,4 @@ junit.xml
 *.png
 
 .vscode/settings.json
+*.mp4
