@@ -1,3 +1,4 @@
+from copy import deepcopy
 from unittest.mock import Mock
 
 import astropy.units as u
@@ -5,8 +6,10 @@ import matplotlib.dates as mdates
 import matplotlib.pyplot as plt
 import numpy as np
 import pytest
+from astropy.nddata import NDData
 from astropy.timeseries import TimeSeries
 from cartopy.mpl.geoaxes import GeoAxes
+from ndcube import NDCollection, NDCube
 
 from swxsoc_reach import _test_file_track, log
 from swxsoc_reach.geomap import GenericGeoMap
@@ -177,6 +180,101 @@ def test_add_preserves_deduplicated_spectra(reach_track_swx):
             data.data,
             equal_nan=np.issubdtype(data.data.dtype, np.inexact),
         )
+
+
+def _rebuild_track(track, support=None, spectra=None):
+    """Return a new REACHTrack from ``track`` with optionally replaced variables."""
+    if spectra is None:
+        spectra = NDCollection(list(track.data["spectra"].items()))
+    return REACHTrack(
+        timeseries=track.timeseries,
+        support=dict(track.data["support"]) if support is None else support,
+        spectra=spectra,
+        meta=deepcopy(track.meta),
+        schema=track.schema,
+    )
+
+
+def test_add_orders_output_by_time_regardless_of_operand_order(reach_track_swx):
+    midpoint = len(reach_track_swx.time) // 2
+    first_half = reach_track_swx.truncate(
+        reach_track_swx.time[0], reach_track_swx.time[midpoint - 1]
+    )
+    second_half = reach_track_swx.truncate(
+        reach_track_swx.time[midpoint], reach_track_swx.time[-1]
+    )
+
+    reconstructed_track = second_half + first_half
+
+    assert np.all(reconstructed_track.time == reach_track_swx.time)
+    for key, data in reach_track_swx.data["spectra"].items():
+        reconstructed_data = reconstructed_track.data["support"][key].data
+        assert np.array_equal(
+            reconstructed_data,
+            data.data,
+            equal_nan=np.issubdtype(data.data.dtype, np.inexact),
+        )
+
+
+def test_add_rejects_mismatched_support_keys(reach_track_swx):
+    support = dict(reach_track_swx.data["support"])
+    del support["sensor_ids"]
+    other_track = _rebuild_track(reach_track_swx, support=support)
+
+    with pytest.raises(ValueError, match="matching support variables"):
+        reach_track_swx + other_track
+
+
+def test_add_rejects_mismatched_spectra_keys(reach_track_swx):
+    spectra = NDCollection(
+        [
+            (key, cube)
+            for key, cube in reach_track_swx.data["spectra"].items()
+            if key != "obQuality"
+        ]
+    )
+    other_track = _rebuild_track(reach_track_swx, spectra=spectra)
+
+    with pytest.raises(ValueError, match="matching spectra variables"):
+        reach_track_swx + other_track
+
+
+def test_add_rejects_static_support_with_incompatible_dimensions(reach_track_swx):
+    support = dict(reach_track_swx.data["support"])
+    original = support["dosimeter_flavors"]
+    support["dosimeter_flavors"] = NDData(
+        data=original.data[:, :1], meta=deepcopy(original.meta)
+    )
+    other_track = _rebuild_track(reach_track_swx, support=support)
+
+    with pytest.raises(ValueError, match="'dosimeter_flavors' has incompatible"):
+        reach_track_swx + other_track
+
+
+def test_add_rejects_spectra_with_incompatible_dimensions(reach_track_swx):
+    cubes = []
+    for key, cube in reach_track_swx.data["spectra"].items():
+        if key == "dose_rate":
+            cube = NDCube(
+                data=cube.data[:, :, :1],
+                wcs=cube.wcs,
+                meta=deepcopy(cube.meta),
+            )
+        cubes.append((key, cube))
+    other_track = _rebuild_track(reach_track_swx, spectra=NDCollection(cubes))
+
+    with pytest.raises(ValueError, match="'dose_rate' has incompatible dimensions"):
+        reach_track_swx + other_track
+
+
+def test_add_rejects_static_support_that_differs(reach_track_swx):
+    support = dict(reach_track_swx.data["support"])
+    original = support["sensor_ids"]
+    support["sensor_ids"] = NDData(data=original.data + 1, meta=deepcopy(original.meta))
+    other_track = _rebuild_track(reach_track_swx, support=support)
+
+    with pytest.raises(ValueError, match="Static support variable 'sensor_ids'"):
+        reach_track_swx + other_track
 
 
 def test_truncate_slices_support_variables(truncated_reach_track_swx):

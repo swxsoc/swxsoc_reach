@@ -88,7 +88,6 @@ class REACHTrack(SWXData):
         other_timeseries = other._timeseries[other._default_timeseries_key]
         timeseries = vstack([timeseries, other_timeseries])
         _, unique_indices = np.unique(timeseries["time"].jd, return_index=True)
-        unique_indices = np.sort(unique_indices)
         duplicate_count = len(timeseries) - len(unique_indices)
         if duplicate_count:
             log.warning("Discarded %d duplicate time-series row(s).", duplicate_count)
