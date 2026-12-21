@@ -20,7 +20,10 @@ from swxsoc.swxdata import SWXData
 from swxsoc_reach import log
 from swxsoc_reach.geomap import GenericGeoMap
 from swxsoc_reach.util.enums import Flavor, SensorId
-from swxsoc_reach.util.geom import load_region_contours, points_to_region_code
+from swxsoc_reach.util.geom import (
+    load_region_spherical_polygons,
+    spherical_polygons_to_region_code,
+)
 from swxsoc_reach.util.schema import REACHDataSchema
 from swxsoc_reach.visualization.viz import plot_geomap
 
@@ -54,6 +57,51 @@ class REACHTrack(SWXData):
     This is a container for REACH track data, which consists of time series of observations from multiple sensors as a function of time, longitude, and latitude.
     It provides methods for extracting individual tracks, plotting the track parameters as a function of time, plotting the track on a global geomap, and converting the track to a gridded geospatial map.
     """
+
+    @classmethod
+    def load(cls, file_path: Path):
+        """
+        Load data from a file.
+
+        Parameters
+        ----------
+        file_path : `pathlib.Path`
+            A fully specified file path of the data file to load.
+
+        Returns
+        -------
+        data : `SWXData`
+            A `SWXData` object containing the loaded data.
+
+        Raises
+        ------
+        ValueError: If the file type is not recognized as a file type that can be loaded.
+
+        """
+        # Ensure file_path is a Path object
+        file_path = Path(file_path)
+
+        # Determine the file type
+        file_extension = file_path.suffix
+
+        # Create the appropriate handler object based on file type
+        if file_extension == ".cdf":
+            handler = CDFHandler()
+        else:
+            raise ValueError(f"Unsupported file type: {file_extension}")
+
+        # Use our Custom Schema
+        schema = REACHDataSchema()
+
+        # Load data using the handler and return a REACHTrack object
+        timeseries, support, spectra, meta = handler.load_data(file_path)
+        return cls(
+            timeseries=timeseries,
+            support=support,
+            spectra=spectra,
+            meta=meta,
+            schema=schema,
+        )
 
     @staticmethod
     def _finite_measurement_mask(
@@ -152,6 +200,64 @@ class REACHTrack(SWXData):
             schema=self.schema,
         )
 
+    def truncate(self, start_time: Time, end_time: Time) -> "REACHTrack":
+        """Return a new REACHTrack truncated to the specified time range.
+
+        Creates a copy of the track data with all time-indexed arrays (dose rates,
+        coordinates, quality flags, and sensor positions) sliced to include only
+        observations between ``start_time`` and ``end_time`` (inclusive).
+
+        Parameters
+        ----------
+        start_time : astropy.time.Time
+            Start of time window (inclusive).
+        end_time : astropy.time.Time
+            End of time window (inclusive).
+
+        Returns
+        -------
+        REACHTrack
+            A new ``REACHTrack`` object containing the time-sliced data.
+
+        Raises
+        ------
+        ValueError
+            If no observations are found within the specified time range.
+        """
+        time_mask = (self.time >= start_time) & (self.time <= end_time)
+        if not np.any(time_mask):
+            raise ValueError(
+                f"No observations found in the specified time range {start_time} to {end_time}."
+            )
+        default_key = self._default_timeseries_key
+        truncated_timeseries = self._timeseries[default_key][time_mask]
+
+        support_truncated = {}
+        for this_key in self.data["support"].keys():
+            support_truncated[this_key] = self.data["support"][this_key]
+
+        for this_key in self.data["spectra"].keys():
+            if len(self.data["spectra"][this_key].data.shape) == 2:
+                data = self.data["spectra"][this_key].data[time_mask, :]
+            elif len(self.data["spectra"][this_key].data.shape) == 3:
+                data = self.data["spectra"][this_key].data[time_mask, :, :]
+            else:
+                raise ValueError(
+                    f"Unexpected number of dimensions for spectra data: {self.data['spectra'][this_key].data.shape}"
+                )
+            these_data = NDData(
+                data=data,
+                meta=deepcopy(self.data["spectra"][this_key].meta),
+            )
+            support_truncated[this_key] = these_data
+
+        return REACHTrack(
+            timeseries=truncated_timeseries,
+            support=support_truncated,
+            meta=deepcopy(self.meta),
+            schema=self.schema,
+        )
+
     def get_all_tracks(self, flavor: Flavor) -> TimeSeries:
         """
         Return region-coded observations for all dosimeters of a flavor.
@@ -197,7 +303,10 @@ class REACHTrack(SWXData):
             ],
             dtype="U1",
         )
+
+        # Slice out the dose_rate for the selected sensors and flavors
         dose_rate = self["dose_rate"].data[:, sensor_indices, dosimeter_indices]
+        # slice out the corresponding lon/lat/alt for the selected sensors
         lon = self["lon"].data[:, sensor_indices]
         lat = self["lat"].data[:, sensor_indices]
         alt = self["alt"].data[:, sensor_indices]
@@ -206,19 +315,27 @@ class REACHTrack(SWXData):
         direction = np.empty(lat.shape, dtype="U5")
         for sensor_index in range(lat.shape[1]):
             valid = valid_measurements[:, sensor_index]
+            # If there are fewer than 2 valid measurements for this sensor, we cannot compute a gradient
+            # mark all measurements for this sensor as invalid.
             if np.count_nonzero(valid) < 2:
                 valid_measurements[:, sensor_index] = False
                 continue
+            # Compute the latitude gradient for valid measurements
+            # Determine whether each satellite is NORTH or SOUTH bound based on the sign of the latitude gradient
             latitude_gradient = np.gradient(lat[valid, sensor_index])
             direction[valid, sensor_index] = np.where(
                 latitude_gradient >= 0, "north", "south"
             )
 
-        contour_paths = load_region_contours()
-        region_code = points_to_region_code(
-            lon=lon.ravel(), lat=lat.ravel(), paths_dict=contour_paths
+        # Define Region Codes based on lon/lat coordinates using the saved spherical polygons
+        polygons_by_region = load_region_spherical_polygons()
+        region_code = spherical_polygons_to_region_code(
+            lon=lon.ravel(), lat=lat.ravel(), polygons_by_region=polygons_by_region
         ).reshape(lon.shape)
+
         row_mask = valid_measurements.ravel()
+
+        # Build the TimeSeries with one row per valid measurement
         ts = TimeSeries(time=np.repeat(Time(self["time"]), n_measurements)[row_mask])
         ts["sensor_id"] = np.tile(
             self["sensor_ids"].data[sensor_indices], len(self.time)
@@ -233,13 +350,91 @@ class REACHTrack(SWXData):
 
         return ts
 
+    def get_single_track(self, sensor_id: SensorId | int) -> TimeSeries:
+        """
+        Retrieve a time series of tracking data for a specific sensor.
+
+        Parameters
+        ----------
+        sensor_id : SensorId or int
+            Sensor selector. If a ``SensorId`` is provided, it must represent a
+            single sensor. If an ``int`` is provided, it is interpreted as a
+            zero-based sensor index (0-31), not a REACH numeric id.
+
+        Returns
+        -------
+        TimeSeries
+            A TimeSeries object containing:
+            - dose : Dose rate in rad/s
+            - longitude : Longitude coordinates in degrees
+            - latitude : Latitude coordinates in degrees
+            - altitude : Altitude values in km
+            - region_code : Region codes determined from lon/lat coordinates
+            - meta['dosimeter_id'] : The dosimeter flavor value for this track
+            - meta['reach_id'] : The sensor identifier as string
+
+        Raises
+        ------
+        ValueError
+            If integer ``reach_id`` is outside 0-31, or if ``reach_id`` does
+            not resolve to a single valid sensor.
+        """
+        if isinstance(sensor_id, int):
+            sensor_id = SensorId.from_str(sensor_id)
+
+        reach_index = sensor_id.to_index()
+
+        # Slice out the dose_rate for the selected sensors
+        dose_rate = self["dose_rate"].data[:, reach_index, :]
+        # slice out the corresponding lon/lat/alt for the selected sensors
+        lon = self["lon"].data[:, reach_index]
+        lat = self["lat"].data[:, reach_index]
+        alt = self["alt"].data[:, reach_index]
+        valid_measurements = self._finite_measurement_mask(
+            dose_rate, lon, lat, alt
+        ).all(axis=1)
+
+        # Get the Astropy Time for the TimeSeries
+        ts_times = Time(self["time"])[valid_measurements]
+        ts = TimeSeries(time=ts_times)
+
+        flavor_str = []
+        for dose_index in [0, 1]:
+            # Get the Dose Rate Observational Data
+            flavor_str.append(
+                Flavor.from_str(self["dosimeter_flavors"].data[reach_index][dose_index])
+            )
+            ts[f"dose{dose_index}"] = (
+                dose_rate[valid_measurements, dose_index] * u.rad / u.second
+            )
+
+        # Get Geodetic Coordinates and Region Codes
+        ts["longitude"] = lon[valid_measurements] * u.deg
+        ts["latitude"] = lat[valid_measurements] * u.deg
+        ts["altitude"] = alt[valid_measurements] * u.km
+
+        # Define Region Codes based on lon/lat coordinates using the saved spherical polygons
+        polygons_by_region = load_region_spherical_polygons()
+        ts["region_code"] = spherical_polygons_to_region_code(
+            lon=lon[valid_measurements],
+            lat=lat[valid_measurements],
+            polygons_by_region=polygons_by_region,
+        )
+
+        # Update TimeSeries metadata
+        ts.meta["flavors"] = flavor_str
+        ts.meta["reach_id"] = str(sensor_id)
+
+        return ts
+
     def to_region_ts(
         self,
         flavor: Flavor,
         integration_time: u.Quantity,
         statistic: str = "median",
     ) -> REACHRegionTS:  # we want output to be new class SWXData
-        """Aggregate region-indexed measurements into fixed time windows.
+        """
+        Aggregate region-indexed measurements into fixed time windows.
 
         Parameters
         ----------
@@ -334,139 +529,6 @@ class REACHTrack(SWXData):
             timeseries=ts,
             meta=meta,
             schema=schema,
-        )
-
-    def get_single_track(self, sensor_id: SensorId | int) -> TimeSeries:
-        """
-        Retrieve a time series of tracking data for a specific sensor.
-
-        Parameters
-        ----------
-        sensor_id : SensorId or int
-            Sensor selector. If a ``SensorId`` is provided, it must represent a
-            single sensor. If an ``int`` is provided, it is interpreted as a
-            zero-based sensor index (0-31), not a REACH numeric id.
-
-        Returns
-        -------
-        TimeSeries
-            A TimeSeries object containing:
-            - dose : Dose rate in rad/s
-            - longitude : Longitude coordinates in degrees
-            - latitude : Latitude coordinates in degrees
-            - altitude : Altitude values in km
-            - region_code : Region codes determined from lon/lat coordinates
-            - meta['dosimeter_id'] : The dosimeter flavor value for this track
-            - meta['reach_id'] : The sensor identifier as string
-
-        Raises
-        ------
-        ValueError
-            If integer ``reach_id`` is outside 0-31, or if ``reach_id`` does
-            not resolve to a single valid sensor.
-        """
-        if isinstance(sensor_id, int):
-            sensor_id = SensorId.from_str(sensor_id)
-
-        reach_index = sensor_id.to_index()
-
-        dose_rate = self["dose_rate"].data[:, reach_index, :]
-        lon = self["lon"].data[:, reach_index]
-        lat = self["lat"].data[:, reach_index]
-        alt = self["alt"].data[:, reach_index]
-        valid_measurements = self._finite_measurement_mask(
-            dose_rate, lon, lat, alt
-        ).all(axis=1)
-
-        # Get the Astropy Time for the TimeSeries
-        ts_times = Time(self["time"])[valid_measurements]
-        ts = TimeSeries(time=ts_times)
-
-        flavor_str = []
-        for dose_index in [0, 1]:
-            # Get the Dose Rate Observational Data
-            flavor_str.append(
-                Flavor.from_str(self["dosimeter_flavors"].data[reach_index][dose_index])
-            )
-            ts[f"dose{dose_index}"] = (
-                dose_rate[valid_measurements, dose_index] * u.rad / u.second
-            )
-
-        # Get Geodetic Coordinates and Region Codes
-        ts["longitude"] = lon[valid_measurements] * u.deg
-        ts["latitude"] = lat[valid_measurements] * u.deg
-        ts["altitude"] = alt[valid_measurements] * u.km
-
-        # Define Region Codes based on lon/lat coordinates using the saved contour paths
-        contour_paths = load_region_contours()
-        ts["region_code"] = points_to_region_code(
-            lon=lon[valid_measurements],
-            lat=lat[valid_measurements],
-            paths_dict=contour_paths,
-        )
-
-        # Update TimeSeries metadata
-        ts.meta["flavors"] = flavor_str
-        ts.meta["reach_id"] = str(sensor_id)
-
-        return ts
-
-    def truncate(self, start_time: Time, end_time: Time) -> "REACHTrack":
-        """Return a new REACHTrack truncated to the specified time range.
-
-        Creates a copy of the track data with all time-indexed arrays (dose rates,
-        coordinates, quality flags, and sensor positions) sliced to include only
-        observations between ``start_time`` and ``end_time`` (inclusive).
-
-        Parameters
-        ----------
-        start_time : astropy.time.Time
-            Start of time window (inclusive).
-        end_time : astropy.time.Time
-            End of time window (inclusive).
-
-        Returns
-        -------
-        REACHTrack
-            A new ``REACHTrack`` object containing the time-sliced data.
-
-        Raises
-        ------
-        ValueError
-            If no observations are found within the specified time range.
-        """
-        time_mask = (self.time >= start_time) & (self.time <= end_time)
-        if not np.any(time_mask):
-            raise ValueError(
-                f"No observations found in the specified time range {start_time} to {end_time}."
-            )
-        default_key = self._default_timeseries_key
-        truncated_timeseries = self._timeseries[default_key][time_mask]
-
-        support_truncated = {}
-        for this_key in self.data["support"].keys():
-            support_truncated[this_key] = self.data["support"][this_key]
-
-        for this_key in self.data["spectra"].keys():
-            if len(self.data["spectra"][this_key].data.shape) == 2:
-                data = self.data["spectra"][this_key].data[time_mask, :]
-            elif len(self.data["spectra"][this_key].data.shape) == 3:
-                data = self.data["spectra"][this_key].data[time_mask, :, :]
-            else:
-                raise ValueError(
-                    f"Unexpected number of dimensions for spectra data: {self.data['spectra'][this_key].data.shape}"
-                )
-            these_data = NDData(
-                data=data,
-                meta=deepcopy(self.data["spectra"][this_key].meta),
-            )
-            support_truncated[this_key] = these_data
-
-        return REACHTrack(
-            timeseries=truncated_timeseries,
-            support=support_truncated,
-            meta=deepcopy(self.meta),
-            schema=self.schema,
         )
 
     def plot(self, sensor_id: SensorId | int) -> None:
@@ -875,51 +937,6 @@ class REACHTrack(SWXData):
         return GenericGeoMap(
             timeseries=ts,
             support=variables,
-            meta=meta,
-            schema=schema,
-        )
-
-    @classmethod
-    def load(cls, file_path: Path):
-        """
-        Load data from a file.
-
-        Parameters
-        ----------
-        file_path : `pathlib.Path`
-            A fully specified file path of the data file to load.
-
-        Returns
-        -------
-        data : `SWXData`
-            A `SWXData` object containing the loaded data.
-
-        Raises
-        ------
-        ValueError: If the file type is not recognized as a file type that can be loaded.
-
-        """
-        # Ensure file_path is a Path object
-        file_path = Path(file_path)
-
-        # Determine the file type
-        file_extension = file_path.suffix
-
-        # Create the appropriate handler object based on file type
-        if file_extension == ".cdf":
-            handler = CDFHandler()
-        else:
-            raise ValueError(f"Unsupported file type: {file_extension}")
-
-        # Use our Custom Schema
-        schema = REACHDataSchema()
-
-        # Load data using the handler and return a REACHTrack object
-        timeseries, support, spectra, meta = handler.load_data(file_path)
-        return cls(
-            timeseries=timeseries,
-            support=support,
-            spectra=spectra,
             meta=meta,
             schema=schema,
         )

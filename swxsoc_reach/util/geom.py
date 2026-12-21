@@ -561,6 +561,45 @@ def load_region_spherical_polygons(
     }
 
 
+def spherical_polygons_to_lonlat_rings(
+    polygons_by_region: dict[int, list[list[SphericalPolygon]]],
+) -> dict[int, list[npt.NDArray[np.float64]]]:
+    """Convert spherical region boundaries into plottable longitude/latitude rings.
+
+    Each boundary is closed and returned as an ``(N, 2)`` array of longitude and
+    latitude in degrees. A ring is split with a NaN row wherever it crosses the
+    +/-180 degree meridian, so line plots do not draw a segment across the map.
+
+    Parameters
+    ----------
+    polygons_by_region : dict[int, list[list[SphericalPolygon]]]
+        Region code -> components -> polygons, as returned by
+        :func:`load_region_spherical_polygons`.
+
+    Returns
+    -------
+    dict[int, list[numpy.ndarray]]
+        Region code -> list of ``(N, 2)`` longitude/latitude arrays, one per
+        boundary ring.
+    """
+    rings_by_region: dict[int, list[npt.NDArray[np.float64]]] = {}
+    for region_code, components in sorted(polygons_by_region.items()):
+        rings = rings_by_region.setdefault(int(region_code), [])
+        for component in components:
+            for polygon in component:
+                for boundary in _iter_single_spherical_polygons(polygon):
+                    longitudes, latitudes = _vectors_to_lonlat(
+                        np.asarray(boundary.points, dtype=float)
+                    )
+                    longitudes = np.append(longitudes, longitudes[0])
+                    latitudes = np.append(latitudes, latitudes[0])
+                    wrap_indices = np.flatnonzero(np.abs(np.diff(longitudes)) > 180.0)
+                    longitudes = np.insert(longitudes, wrap_indices + 1, np.nan)
+                    latitudes = np.insert(latitudes, wrap_indices + 1, np.nan)
+                    rings.append(np.column_stack((longitudes, latitudes)))
+    return rings_by_region
+
+
 def _vectors_to_lonlat(
     vectors: npt.NDArray[np.float64],
 ) -> tuple[npt.NDArray[np.float64], npt.NDArray[np.float64]]:

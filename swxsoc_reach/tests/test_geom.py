@@ -124,6 +124,31 @@ def test_spherical_polygon_query_has_deterministic_overlap_tie_break():
     )
 
 
+def test_spherical_polygons_to_lonlat_rings_closes_and_splits_antimeridian():
+    """Rings are closed and broken with NaN where they cross the antimeridian."""
+    wrapped = SphericalPolygon.from_lonlat(
+        [178.0, -178.0, -178.0, 178.0],
+        [-1.0, -1.0, 1.0, 1.0],
+        center=(180.0, 0.0),
+    )
+    local = SphericalPolygon.from_lonlat(
+        [-2.0, 0.0, 0.0, -2.0],
+        [-1.0, -1.0, 1.0, 1.0],
+        center=(-1.0, 0.0),
+    )
+
+    rings = geom_util.spherical_polygons_to_lonlat_rings(
+        {1: [[wrapped]], -1: [[local]]}
+    )
+
+    assert set(rings) == {-1, 1}
+    assert len(rings[1]) == 1
+    assert len(rings[-1]) == 1
+    assert np.isnan(rings[1][0]).any()
+    assert np.isfinite(rings[-1][0]).all()
+    np.testing.assert_allclose(rings[-1][0][0], rings[-1][0][-1])
+
+
 def test_reduce_region_polygon_points_removes_fraction_of_vertices():
     """Reduction hits the requested vertex fraction and keeps the shape."""
     angles = np.linspace(0.0, 2.0 * np.pi, 40, endpoint=False)
