@@ -8,6 +8,8 @@ The format is based on `Keep a Changelog <https://keepachangelog.com/en/1.0.0/>`
 Unreleased
 ----------
 
+* Added spherical-polygon region geometry utilities for conversion, saving/loading, simplification, and containment queries, with bundled polygon data and regression tests. 
+* Added ``REACHTrack.get_all_tracks`` for finite, flavor-selected measurements with region codes and north/south travel direction, and ``to_region_ts`` for region-wise aggregation over fixed time windows. Renamed ``get_track`` to ``get_single_track`` and updated track tests and documentation.
 * Changed the L2 geomap product to L1G: ``REACHTrack.to_geomap`` now sets ``Data_level`` to ``l1g``, and ``process_file`` output filenames and tests use ``l1g``.
 * Expanded ``create_reach_filename`` tests to cover mode and descriptor combinations, including the ``prelim`` and ``5s`` descriptors for L1, L1G, L1R, L2, L2G, and L2R.
 * Raised the minimum supported Python version to 3.11, dropped 3.10, and added Python 3.14 to the CI matrix and package classifiers.
