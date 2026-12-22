@@ -8,6 +8,7 @@ The format is based on `Keep a Changelog <https://keepachangelog.com/en/1.0.0/>`
 Unreleased
 ----------
 
+* Fixed broken GitHub Actions workflow by converting ``pull_request_target`` to ``pull_request`` and removing use of ``GITHUB_ENV``.
 * Added spherical-polygon region geometry utilities for conversion, saving/loading, simplification, and containment queries, with bundled polygon data and regression tests. 
 * Added ``REACHTrack.get_all_tracks`` for finite, flavor-selected measurements with region codes and north/south travel direction, and ``to_region_ts`` for region-wise aggregation over fixed time windows. Renamed ``get_track`` to ``get_single_track`` and updated track tests and documentation.
 * Changed the L2 geomap product to L1G: ``REACHTrack.to_geomap`` now sets ``Data_level`` to ``l1g``, and ``process_file`` output filenames and tests use ``l1g``.

@@ -1,6 +1,6 @@
 name: Test Lambda Function Locally and Upload Artifacts
 
-on: [pull_request_target]
+on: [pull_request]
 
 jobs:
   test-and-upload:
@@ -13,6 +13,7 @@ jobs:
       uses: actions/checkout@v4
 
     - name: Build Lambda Docker Image
+      id: build-docker-image
       run: |
         # Define the repository and branch dynamically
         REPO_URL="https://github.com/${{ github.event.pull_request.head.repo.full_name }}.git"
@@ -64,19 +65,22 @@ jobs:
         fi
     
         # Export mission name and image tag for use in later steps
-        echo "MISSION_NAME=$MISSION_NAME" >> $GITHUB_ENV
-        echo "IMAGE_TAG=processing_function:latest" >> $GITHUB_ENV
-        echo "INSTRUMENT_NAME=$INSTRUMENT_NAME" >> $GITHUB_ENV
+        echo "MISSION_NAME=$MISSION_NAME" >> $GITHUB_OUTPUT
+        echo "IMAGE_TAG=processing_function:latest" >> $GITHUB_OUTPUT
+        echo "INSTRUMENT_NAME=$INSTRUMENT_NAME" >> $GITHUB_OUTPUT
     
     - name: Run Lambda Docker Container
+      env:
+        MISSION_NAME: ${{ steps.build-docker-image.outputs.MISSION_NAME }}
+        IMAGE_TAG: ${{ steps.build-docker-image.outputs.IMAGE_TAG }}
       run: |
         # Use environment variables from previous step
         docker run -d -p 9000:8080 \
           -e USE_INSTRUMENT_TEST_DATA=True \
           -e LAMBDA_ENVIRONMENT=DEVELOPMENT \
-          -e SWXSOC_MISSION=${{ env.MISSION_NAME }} \
-          ${{env.IMAGE_TAG}}
-        container_id=$(docker ps -qf "ancestor=${{env.IMAGE_TAG}}")
+          -e SWXSOC_MISSION=${MISSION_NAME} \
+          ${IMAGE_TAG}
+        container_id=$(docker ps -qf "ancestor=${IMAGE_TAG}")
         echo "Container ID: $container_id"
     
     - name: Wait for Container to Initialize
@@ -84,9 +88,12 @@ jobs:
     
     - name: Test Lambda Function with curl
       id: test-lambda
+      env:
+        INSTRUMENT_NAME: ${{ steps.build-docker-image.outputs.INSTRUMENT_NAME }}
+        IMAGE_TAG: ${{ steps.build-docker-image.outputs.IMAGE_TAG }}
       run: |
         # Run curl and write the HTTP status code to a variable
-        HTTP_STATUS=$(curl -XPOST "http://localhost:9000/2015-03-31/functions/function/invocations" -d @.github/workflows/test_data/test_${{env.INSTRUMENT_NAME}}_event.json)
+        HTTP_STATUS=$(curl -XPOST "http://localhost:9000/2015-03-31/functions/function/invocations" -d @.github/workflows/test_data/test_${INSTRUMENT_NAME}_event.json)
         echo "HTTP Status: $HTTP_STATUS"
     
         # Grep the HTTP status code from the curl output for 200 (success)
@@ -94,7 +101,7 @@ jobs:
         echo "Status Code: $STATUS_CODE"
     
         # Docker logs for debugging
-        container_id=$(docker ps -qf "ancestor=${{env.IMAGE_TAG}}")
+        container_id=$(docker ps -qf "ancestor=${IMAGE_TAG}")
         docker logs $container_id
     
         # If the HTTP status code is 200, then the test is successful
@@ -109,9 +116,11 @@ jobs:
         fi
     
     - name: Copy Processed Files from Container
+      env:
+          IMAGE_TAG: ${{ steps.build-docker-image.outputs.IMAGE_TAG }}
       if: steps.test-lambda.outputs.test_success == 'true'
       run: |
-        container_id=$(docker ps -qf "ancestor=${{env.IMAGE_TAG}}")
+        container_id=$(docker ps -qf "ancestor=${IMAGE_TAG}")
         # Create a directory for processed files
         mkdir processed_files
         # Copy the files from the container to the host
