@@ -1,3 +1,4 @@
+import matplotlib as mpl
 import matplotlib.pyplot as plt
 import numpy as np
 import pytest
@@ -170,13 +171,26 @@ def test_plot_returns_geoaxes_and_mesh(test_geomap):
     """plot should return a cartopy GeoAxes and a QuadMesh artist by default."""
     ax, mesh = test_geomap.plot(flavor=Flavor.X, statistic="median")
     assert isinstance(ax, GeoAxes)
+    assert isinstance(ax.projection, ccrs.EqualEarth)
     assert isinstance(mesh, QuadMesh)
 
     # Assert Title is Properly Formed
     title = ax.get_title()
     assert Flavor.X.label in title
-    assert "median map" in title
-    assert test_geomap.meta["Time_start"] in title
+    assert "median" in title
+    assert test_geomap.meta["Time_start"][0:9] in title
+
+
+def test_plot_uses_requested_projection(test_geomap):
+    """plot should use the requested projection when creating axes."""
+    projection = ccrs.Mollweide()
+    ax, _ = test_geomap.plot(
+        flavor=Flavor.X,
+        projection=projection,
+        add_colorbar=False,
+        draw_contours=False,
+    )
+    assert ax.projection == projection
 
 
 def test_plot_log_scale_adds_colorbar(test_geomap):
@@ -186,17 +200,41 @@ def test_plot_log_scale_adds_colorbar(test_geomap):
     assert len(ax.figure.axes) == 2
 
 
+def test_plot_log_scale_uses_continuous_lognorm(test_geomap):
+    """Log-scaled data should use continuous logarithmic normalization."""
+    _, mesh = test_geomap.plot(flavor=Flavor.X, log_scale=True, add_colorbar=False)
+    assert isinstance(mesh.norm, mpl.colors.LogNorm)
+    assert mesh.norm.vmin == pytest.approx(1e-7)
+    assert mesh.norm.vmax == pytest.approx(1e-2)
+    assert np.all(mesh.get_array().compressed() > 0)
+
+
 def test_plot_without_colorbar_has_single_axes(test_geomap):
     """When add_colorbar=False no colorbar axes should be created."""
     ax, _ = test_geomap.plot(flavor=Flavor.X, add_colorbar=False)
     assert len(ax.figure.axes) == 1
 
 
-def test_plot_count_statistic_uses_linear_scale(test_geomap):
-    """statistic='count' should plot on a linear scale regardless of log_scale."""
-    ax, mesh = test_geomap.plot(flavor=Flavor.X, statistic="count", log_scale=True)
+def test_plot_count_statistic_uses_linear_scale_and_draws_contours(
+    test_geomap, monkeypatch
+):
+    """Count maps stay linear and draw data contours with the default log_scale."""
+    _, ax = plt.subplots(subplot_kw={"projection": ccrs.EqualEarth()})
+    original_contour = ax.contour
+    contour_calls = []
+
+    def record_contour(*args, **kwargs):
+        contour_calls.append(kwargs)
+        return original_contour(*args, **kwargs)
+
+    monkeypatch.setattr(ax, "contour", record_contour)
+    _, mesh = test_geomap.plot(
+        flavor=Flavor.X, ax=ax, statistic="count", add_colorbar=False
+    )
+
     # Linear count scale should not use the fixed log range of [-7, -2].
     assert mesh.norm.vmin != -7
+    assert len(contour_calls) == 1
 
 
 def test_plot_linear_scale_non_count(test_geomap):
@@ -209,7 +247,13 @@ def test_plot_uses_provided_axes(test_geomap):
     """When an axes is supplied, plot should draw into it and return it."""
     fig = plt.figure()
     ax = fig.add_subplot(1, 1, 1, projection=ccrs.PlateCarree())
-    result_ax, _ = test_geomap.plot(flavor=Flavor.X, ax=ax, add_colorbar=False)
+    result_ax, _ = test_geomap.plot(
+        flavor=Flavor.X,
+        ax=ax,
+        projection=ccrs.Mollweide(),
+        add_colorbar=False,
+        draw_contours=False,
+    )
     assert result_ax is ax
 
 

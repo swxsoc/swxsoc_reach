@@ -8,12 +8,14 @@ import matplotlib as mpl
 import matplotlib.pyplot as plt
 import numpy as np
 from cartopy import crs as ccrs
-from matplotlib.path import Path as MplPath
 from swxsoc.swxdata import SWXData
 
 from swxsoc_reach import log
 from swxsoc_reach.util.enums import Region
-from swxsoc_reach.util.geom import load_region_contours
+from swxsoc_reach.util.geom import (
+    load_region_spherical_polygons,
+    spherical_polygons_to_lonlat_rings,
+)
 from swxsoc_reach.util.util import load_regions
 
 # REACH dose data routinely contains zeros / non-positive values; log10 of
@@ -179,8 +181,6 @@ def plot_geomap(
     label_contours: bool = False,
 ):
     """Draw a global PlateCarree geomap base and optionally region contours."""
-    contour_paths = load_region_contours()
-
     if contour_levels is None:
         contour_levels = Region.contour_levels()
     if contour_colors is None:
@@ -192,7 +192,7 @@ def plot_geomap(
 
     ax.set_global()
     if draw_coastlines:
-        ax.coastlines()
+        ax.coastlines(color="black", linewidth=0.5, zorder=5)
     if draw_gridlines:
         ax.gridlines(
             draw_labels=True,
@@ -204,69 +204,27 @@ def plot_geomap(
 
     contour = None
     if draw_contours:
+        rings_by_region = spherical_polygons_to_lonlat_rings(
+            load_region_spherical_polygons()
+        )
         contour_lines = []
         for level, color in zip(contour_levels, contour_colors, strict=False):
-            path_obj = contour_paths.get(int(level))
-            if path_obj is None:
-                continue
+            rings = rings_by_region.get(int(level), [])
+            for ring in rings:
+                line = ax.plot(
+                    ring[:, 0],
+                    ring[:, 1],
+                    color=color,
+                    linewidth=linewidths,
+                    transform=ccrs.PlateCarree(),
+                )
+                contour_lines.extend(line)
 
-            vertices = np.asarray(path_obj.vertices, dtype=float)
-            codes = path_obj.codes
-
-            if codes is None:
-                finite_vertices = vertices[np.all(np.isfinite(vertices), axis=1)]
-                if finite_vertices.shape[0] >= 2:
-                    line = ax.plot(
-                        finite_vertices[:, 0],
-                        finite_vertices[:, 1],
-                        color=color,
-                        linewidth=linewidths,
-                        transform=ccrs.PlateCarree(),
-                    )
-                    contour_lines.extend(line)
-            else:
-                segment_vertices: list[np.ndarray] = []
-                for vertex, code in zip(vertices, codes, strict=False):
-                    if code == MplPath.MOVETO:
-                        if len(segment_vertices) >= 2:
-                            seg = np.asarray(segment_vertices, dtype=float)
-                            line = ax.plot(
-                                seg[:, 0],
-                                seg[:, 1],
-                                color=color,
-                                linewidth=linewidths,
-                                transform=ccrs.PlateCarree(),
-                            )
-                            contour_lines.extend(line)
-                        segment_vertices = [vertex]
-                    elif code == MplPath.CLOSEPOLY:
-                        if len(segment_vertices) >= 2:
-                            seg = np.asarray(segment_vertices, dtype=float)
-                            line = ax.plot(
-                                seg[:, 0],
-                                seg[:, 1],
-                                color=color,
-                                linewidth=linewidths,
-                                transform=ccrs.PlateCarree(),
-                            )
-                            contour_lines.extend(line)
-                        segment_vertices = []
-                    else:
-                        segment_vertices.append(vertex)
-
-                if len(segment_vertices) >= 2:
-                    seg = np.asarray(segment_vertices, dtype=float)
-                    line = ax.plot(
-                        seg[:, 0],
-                        seg[:, 1],
-                        color=color,
-                        linewidth=linewidths,
-                        transform=ccrs.PlateCarree(),
-                    )
-                    contour_lines.extend(line)
-
-            if label_contours:
-                finite_vertices = vertices[np.all(np.isfinite(vertices), axis=1)]
+            if label_contours and rings:
+                all_vertices = np.concatenate(rings)
+                finite_vertices = all_vertices[
+                    np.all(np.isfinite(all_vertices), axis=1)
+                ]
                 if finite_vertices.size > 0:
                     centroid = np.mean(finite_vertices, axis=0)
                     ax.text(

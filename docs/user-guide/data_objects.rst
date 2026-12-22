@@ -16,7 +16,7 @@ This data container provides a number of methods for accessing and manipulating 
 The raw data is stored in the ``data`` attribute of the ``REACHTrack`` object, which is a dictionary containing three keys: ``timeseries``, ``support`` and ``spectra``.
 Generally, it should not be necessary for users to access the data directly, as the class provides convenient methods for extracting and plotting the data.
 
-For example, use :meth:`REACHTrack.get_track` to extract a time-ordered
+For example, use :meth:`REACHTrack.get_single_track` to extract a time-ordered
 :class:`astropy.timeseries.TimeSeries` for a specific satellite.
 Each satellite has two dosimeters, so the returned time series contains two dose-rate columns, ``dose0`` and ``dose1``, along with the satellite's geodetic coordinates and a region code.
 
@@ -29,7 +29,7 @@ Each satellite has two dosimeters, so the returned time series contains two dose
    >>> from swxsoc_reach import _test_file_track
 
    >>> track = REACHTrack.load(_test_file_track)
-   >>> ts = track.get_track(reach_id=SensorId.REACH_101)
+   >>> ts = track.get_single_track(sensor_id=SensorId.REACH_101)
    >>> print(ts.colnames)
    ['time', 'dose0', 'dose1', 'longitude', 'latitude', 'altitude', 'region_code']
    >>> len(ts)
@@ -52,18 +52,18 @@ You can also truncate the track to a specific time range using :meth:`REACHTrack
    >>> start = track.time[0]  # Start from the first timestamp
    >>> end = track.time[10]
    >>> truncated = track.truncate(start, end)
-   >>> print(f"Original length: {len(track.get_track(SensorId.REACH_101))}")
+   >>> print(f"Original length: {len(track.get_single_track(SensorId.REACH_101))}")
    Original length: 13
-   >>> print(f"Truncated length: {len(truncated.get_track(SensorId.REACH_101))}")
+   >>> print(f"Truncated length: {len(truncated.get_single_track(SensorId.REACH_101))}")
    Truncated length: 11
 
 There are also a couple of built-in plotting methods for quick-look visualization of the track data:
 
 .. doctest::
 
-   >>> track.plot(reach_id=SensorId.REACH_101)  # doctest: +SKIP
+   >>> track.plot(sensor_id=SensorId.REACH_101)  # doctest: +SKIP
      # This will show a multi-panel plot of dose rates and coordinates vs time for the specified satellite.
-   >>> track.plotgeo(reach_id=SensorId.REACH_101)  # doctest: +SKIP
+   >>> track.plotgeo(sensor_id=SensorId.REACH_101)  # doctest: +SKIP
      # This will show a global map of the satellite's track colored by dose rate or region code.
 
 Combining Tracks
@@ -147,6 +147,22 @@ Plotting
 Use :meth:`swxsoc_reach.geomap.geomapbase.GenericGeoMap.plot` to visualize the
 map:
 
+The following figure is generated from the bundled REACH test CDF. Its grid is
+coarsened to 10 degrees to make the sparse test observations easier to see:
+
+.. plot::
+   :context: reset
+
+   from swxsoc_reach import _test_file_track
+   import astropy.units as u
+   from swxsoc_reach.track.trackbase import REACHTrack
+   from swxsoc_reach.util.enums import Flavor
+
+   geomap = REACHTrack.load(_test_file_track).to_geomap(
+       lon_resolution=10.0 * u.deg, lat_resolution=10.0 * u.deg
+   )
+   geomap.plot(Flavor.X, statistic="median", draw_contours=False)
+
 .. doctest::
 
    # Region-aware rendering (default)
@@ -160,3 +176,18 @@ map:
 
 The ``plot`` method has a number of options for customizing the plot, including the ability to overlay contour lines, change the color scale, and add a colorbar.
 Check the docstring of the :meth:`swxsoc_reach.geomap.geomapbase.GenericGeoMap.plot` method for a complete list of options.
+
+By default, ``plot`` creates axes using Cartopy's Equal Earth projection. Use the
+``projection`` keyword to select a different Cartopy projection; map coordinates
+are still interpreted as longitude and latitude. If you provide an existing
+``ax``, its projection is used and ``projection`` is ignored:
+
+.. code-block:: python
+
+   from cartopy import crs as ccrs
+
+   geomap.plot(Flavor.X, projection=ccrs.Mollweide())
+
+For dose-rate statistics, the default logarithmic color scale is continuous and
+covers ``1e-7`` to ``1e-2`` in the map data's units. Non-positive values are
+masked; the ``count`` statistic remains linear.

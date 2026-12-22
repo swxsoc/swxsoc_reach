@@ -19,11 +19,26 @@ in the development notebook, with one panel per region code.
    import matplotlib.pyplot as plt
    import numpy as np
 
-   from swxsoc_reach.util.geom import REGION_CODES, read_contour_path
-   from swxsoc_reach.util.util import load_regions
+   from swxsoc_reach.util.geom import (
+       REGION_CODES,
+       load_region_spherical_polygons,
+       spherical_polygons_to_lonlat_rings,
+       spherical_polygons_to_region_code,
+   )
    
-   lon_values, lat_values, region_grid = load_regions()
+   polygons_by_region = load_region_spherical_polygons()
+   rings_by_region = spherical_polygons_to_lonlat_rings(polygons_by_region)
    ordered_codes = sorted(REGION_CODES)
+
+   lon_grid, lat_grid = np.meshgrid(
+       np.arange(-180.0, 180.0, 2.0),
+       np.arange(-90.0, 91.0, 2.0),
+   )
+   lon_values = lon_grid.ravel()
+   lat_values = lat_grid.ravel()
+   region_grid = spherical_polygons_to_region_code(
+       lon_values, lat_values, polygons_by_region
+   )
 
    fig, axes = plt.subplots(2, 4, figsize=(16, 7), sharex=True, sharey=True)
    axes = axes.ravel()
@@ -40,11 +55,8 @@ in the development notebook, with one panel per region code.
                label="Region Samples",
            )
        
-       path = read_contour_path()
-       vertices = np.asarray(path.vertices, dtype=float)
-       if vertices.shape[0] < 2:
-           continue
-       ax.plot(vertices[:, 0], vertices[:, 1], color="tab:red", linewidth=1.2)
+       for ring in rings_by_region.get(code, []):
+           ax.plot(ring[:, 0], ring[:, 1], color="tab:red", linewidth=1.2)
 
        ax.set_title(f"{code}: {REGION_CODES[code]}")
        ax.set_xlim(-180, 180)
